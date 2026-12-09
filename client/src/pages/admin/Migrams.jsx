@@ -49,7 +49,7 @@ export default function Migrams() {
 
   return (
     <div>
-      <PageHeader title="MiGRAMS" sub="Foreign Workers Information for Malaysia — passport copy dile form nijei puron hoy">
+      <PageHeader title="MiGRAMS" sub="Foreign Workers Information for Malaysia — add a passport copy and the form fills itself">
         <Link to="/migrams/new" className="btn btn-primary">
           <FaPlus /> New form
         </Link>

@@ -75,7 +75,7 @@ export default function Dashboard() {
             <p className="text-sm text-cyan-200/80">{greeting()},</p>
             <h1 className="font-display text-3xl font-bold md:text-4xl">{user?.name}</h1>
             <p className="mt-2 text-white/70">
-              Aj <b className="text-white">{d.today}</b> ta form · ei mashe <b className="text-white">{d.thisMonth}</b> ta
+              <b className="text-white">{d.today}</b> forms today · <b className="text-white">{d.thisMonth}</b> this month
             </p>
           </div>
           <Link to="/migrams/new" className="btn border-0 bg-white font-semibold text-cyan-900 shadow-lg hover:bg-cyan-50">
@@ -94,7 +94,7 @@ export default function Dashboard() {
       <div className="grid gap-6 xl:grid-cols-5">
         <section className="rounded-3xl border border-base-300/80 bg-base-100 p-6 shadow-sm xl:col-span-2">
           <h2 className="font-display text-lg font-bold">Last 7 days</h2>
-          <p className="mb-6 text-sm text-base-content/55">Protidin koto form hoyeche</p>
+          <p className="mb-6 text-sm text-base-content/55">Forms made each day</p>
           <Week week={d.week} />
         </section>
 
@@ -108,9 +108,9 @@ export default function Dashboard() {
           {d.recent.length === 0 ? (
             <div className="grid place-items-center rounded-2xl border border-dashed border-base-300 py-10 text-center">
               <FaPassport className="mb-2 text-3xl text-base-content/25" />
-              <p className="text-sm text-base-content/60">Ekhono kono form nai</p>
+              <p className="text-sm text-base-content/60">No forms yet</p>
               <Link to="/migrams/new" className="btn btn-primary btn-sm mt-3">
-                <FaPlus /> Prothom form ta banan
+                <FaPlus /> Make the first form
               </Link>
             </div>
           ) : (

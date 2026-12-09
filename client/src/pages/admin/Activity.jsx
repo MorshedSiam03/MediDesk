@@ -37,7 +37,7 @@ export default function Activity() {
 
   return (
     <div>
-      <PageHeader title="Activity log" sub="Ke kokhon ki korlo" />
+      <PageHeader title="Activity log" sub="Who did what, and when" />
       <label className="input mb-4 w-full sm:max-w-sm">
         <FaMagnifyingGlass className="opacity-40" />
         <input
@@ -55,7 +55,7 @@ export default function Activity() {
       ) : !data ? (
         <ListSkeleton rows={8} />
       ) : data.items.length === 0 ? (
-        <Empty text="Kichu nai" />
+        <Empty text="Nothing found" />
       ) : (
         <div className="overflow-hidden rounded-3xl border border-base-300/80 bg-base-100 shadow-sm">
           <ul className="divide-y divide-base-200">

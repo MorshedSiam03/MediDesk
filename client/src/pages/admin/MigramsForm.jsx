@@ -283,7 +283,7 @@ function PassportScanBox({ onFilled }) {
           </span>
           <div>
             <h2 className="font-display font-bold leading-tight">Passport copy</h2>
-            <p className="text-xs text-base-content/55">Scan kore form nijei puron hobe</p>
+            <p className="text-xs text-base-content/55">Scan it to fill the form</p>
           </div>
         </div>
         <span className="badge badge-soft badge-primary gap-1 text-[10px] font-semibold uppercase tracking-wide">
@@ -308,7 +308,7 @@ function PassportScanBox({ onFilled }) {
             setDrag(false);
             if (!scanning) take(e.dataTransfer.files);
           }}
-          className={`group relative grid cursor-pointer place-items-center overflow-hidden rounded-2xl border-2 border-dashed px-4 py-8 text-center transition-all ${
+          className={`group relative grid cursor-pointer place-items-center overflow-hidden rounded-2xl border-2 border-dashed px-4 text-center transition-all ${done && !scanning && !drag ? 'py-2' : 'py-8'} ${
             drag ? 'scale-[1.01] border-primary bg-primary/10' : scanning ? 'cursor-wait border-primary/40 bg-primary/5' : 'border-base-300 bg-base-200/40 hover:border-primary/50 hover:bg-primary/5'
           }`}
         >
@@ -320,7 +320,7 @@ function PassportScanBox({ onFilled }) {
                   <FaWandMagicSparkles className="animate-pulse" />
                 </span>
               </div>
-              <p className="font-semibold">{state.ai ? 'AI passport porche...' : 'Passport pora hocche...'}</p>
+              <p className="font-semibold">{state.ai ? 'AI is reading the passport...' : 'Reading the passport...'}</p>
               <p className="mt-0.5 text-xs text-base-content/55">{state.msg || 'Working...'}</p>
               <div className="mx-auto mt-4 h-2 w-full max-w-xs overflow-hidden rounded-full bg-base-300">
                 <div
@@ -328,15 +328,19 @@ function PassportScanBox({ onFilled }) {
                   style={state.ai ? undefined : { width: `${state.progress}%` }}
                 />
               </div>
-              {!state.ai && <p className="mt-1.5 text-[11px] text-base-content/45">{state.progress}% · prothom bar OCR model namate ektu shomoy lage</p>}
+              {!state.ai && <p className="mt-1.5 text-[11px] text-base-content/45">{state.progress}% · the first scan takes longer while the reader loads</p>}
             </div>
+          ) : done && !drag ? (
+            <p className="flex items-center gap-2 text-sm font-semibold text-base-content/70 group-hover:text-primary">
+              <FaRotateRight className="size-3.5" /> Scan another passport
+            </p>
           ) : (
             <div>
               <span className="mx-auto mb-3 grid size-14 place-items-center rounded-2xl bg-base-100 text-2xl text-primary shadow-sm ring-1 ring-base-300 transition-transform group-hover:-translate-y-0.5">
                 {done ? <FaRotateRight /> : <FaCloudArrowUp />}
               </span>
-              <p className="font-semibold">{done ? 'Onno passport din' : drag ? 'Chere din...' : 'Passport er chobi / PDF ekhane chere din'}</p>
-              <p className="mt-1 text-xs text-base-content/55">ba click kore bechhe nin · JPG, PNG, WEBP, PDF · max 4 ta</p>
+              <p className="font-semibold">{done ? 'Scan another passport' : drag ? 'Drop it here...' : 'Drop the passport image or PDF here'}</p>
+              <p className="mt-1 text-xs text-base-content/55">or click to choose · JPG, PNG, WEBP, PDF · up to 4 files</p>
             </div>
           )}
         </div>
@@ -345,7 +349,7 @@ function PassportScanBox({ onFilled }) {
         {!scanning && !done && !failed && (
           <ul className="mt-4 space-y-1.5 text-xs text-base-content/60">
             <li className="flex gap-2">
-              <FaCircleCheck className="mt-0.5 shrink-0 text-primary/70" /> Photo page (nicher MRZ line shoho)
+              <FaCircleCheck className="mt-0.5 shrink-0 text-primary/70" /> Photo page (with the 2 MRZ lines at the bottom)
             </li>
             <li className="flex gap-2">
               <FaCircleCheck className="mt-0.5 shrink-0 text-primary/70" /> "Personal Data and Emergency Contact" page
@@ -357,15 +361,15 @@ function PassportScanBox({ onFilled }) {
           <div className={`mt-4 flex items-start gap-3 rounded-2xl p-3 text-sm ${state.partial ? 'bg-warning/10 text-warning' : 'bg-success/10 text-success'}`}>
             {state.partial ? <FaTriangleExclamation className="mt-0.5 shrink-0" /> : <FaCircleCheck className="mt-0.5 shrink-0" />}
             <div className="text-base-content/80">
-              <p className="font-semibold text-base-content">{state.found.length} field puron holo{state.ai ? ' (AI)' : ''}</p>
+              <p className="font-semibold text-base-content">{state.found.length} fields filled{state.ai ? ' (AI)' : ''}</p>
               <p className="text-xs">
                 {state.ai
                   ? state.verified?.passportNumber
-                    ? 'Passport number MRZ er sathe mileche. Sobuj chinho deya field gulo ekbar dekhe nin.'
-                    : 'Passport number ekbar miliye nin. Sobuj chinho deya field gulo dekhe nin.'
+                    ? 'Passport number matches the MRZ. Please check the fields marked in colour.'
+                    : 'Please check the passport number and the fields marked in colour.'
                   : state.partial
-                    ? 'Kichu page pora jayni — baki gulo nije likhun.'
-                    : 'Ekbar miliye nin, OCR majhe majhe bhul kore.'}
+                    ? 'Some pages could not be read — please type the rest.'
+                    : 'Please check them — the reader sometimes makes mistakes.'}
               </p>
             </div>
           </div>
@@ -373,13 +377,13 @@ function PassportScanBox({ onFilled }) {
         {failed && (
           <div className="mt-4 flex items-start gap-3 rounded-2xl bg-error/10 p-3 text-sm text-error">
             <FaTriangleExclamation className="mt-0.5 shrink-0" />
-            <p className="text-base-content/80">Pora jayni. Porishkar, shoja chobi din, ba nije likhun.</p>
+            <p className="text-base-content/80">Could not read it. Use a clear, straight image, or type the details.</p>
           </div>
         )}
 
         {previews.length > 0 && (
           <div className="mt-4">
-            <p className="mb-2 text-xs font-medium text-base-content/55">Form er sathe miliye nin · zoom / ghurano jay</p>
+            <p className="mb-2 text-xs font-medium text-base-content/55">Compare with the form · zoom and rotate</p>
             <ImageViewer
               urls={previews}
               busy={scanning}
@@ -608,13 +612,13 @@ export default function MigramsForm() {
           save(false);
         }}
       >
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,400px)_minmax(0,1fr)]">
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,500px)_minmax(0,1fr)]">
           <div className="lg:sticky lg:top-4">
             <PassportScanBox key={scanKey} onFilled={onFilled} />
           </div>
 
           <div className="grid gap-5">
-            <Card letter="B" icon={FaUser} title="Workers Information" sub="Passport e jemon lekha, hubohu" done={filledCount(WORKER_KEYS)} total={WORKER_KEYS.length}>
+            <Card letter="B" icon={FaUser} title="Workers Information" sub="Exactly as written in the passport" done={filledCount(WORKER_KEYS)} total={WORKER_KEYS.length}>
               <div className="grid gap-4 sm:grid-cols-2">
                 <F label="Full Name (as per passport) *" auto={a('name')} className="sm:col-span-2">
                   <Cap required auto={a('name')} value={f.name} onChange={set('name')} className="input-lg font-semibold" />
@@ -628,7 +632,7 @@ export default function MigramsForm() {
                 <F label="Gender" auto={a('gender')}>
                   <Segmented options={['MALE', 'FEMALE']} value={f.gender} onChange={set('gender')} auto={a('gender')} />
                 </F>
-                <F label="Phone Number" auto={a('phone')} hint="+88 ar 11 digit">
+                <F label="Phone Number" auto={a('phone')} hint="+88 and 11 digits">
                   <Cap type="tel" inputMode="tel" auto={a('phone')} value={f.phone} onChange={setPhone('phone')} placeholder="+8801XXXXXXXXX" className="font-mono" />
                 </F>
                 <F label="Father's Name" auto={a('fatherName')} className="sm:col-span-2">
@@ -648,13 +652,13 @@ export default function MigramsForm() {
               done={filledCount(KIN_KEYS)}
               total={KIN_KEYS.length}
               action={
-                <button type="button" className="btn btn-sm btn-soft btn-primary" onClick={copyWorker} title="Worker er address ar phone boshabe">
+                <button type="button" className="btn btn-sm btn-soft btn-primary" onClick={copyWorker} title="Copy the worker's address and phone">
                   <FaCopy /> <span className="max-sm:hidden">Same as worker</span>
                 </button>
               }
             >
               <div className="grid gap-4 sm:grid-cols-2">
-                <F label="Relationship" auto={a('kinRelationship')} hint={f.kinRelationship === 'FATHER' ? "Naam ta Father's Name theke boshe" : undefined}>
+                <F label="Relationship" auto={a('kinRelationship')} hint={f.kinRelationship === 'FATHER' ? "Name is taken from Father's Name" : undefined}>
                   <Segmented options={relOptions} value={f.kinRelationship} onChange={setRelation} auto={a('kinRelationship')} />
                 </F>
                 <F label="Gender" auto={a('kinGender')}>
@@ -663,7 +667,7 @@ export default function MigramsForm() {
                 <F label="Full Name" auto={a('kinName')}>
                   <Cap auto={a('kinName')} value={f.kinName} onChange={set('kinName')} />
                 </F>
-                <F label="Phone Number" auto={a('kinPhone')} hint="+88 ar 11 digit">
+                <F label="Phone Number" auto={a('kinPhone')} hint="+88 and 11 digits">
                   <Cap type="tel" inputMode="tel" auto={a('kinPhone')} value={f.kinPhone} onChange={setPhone('kinPhone')} placeholder="+8801XXXXXXXXX" className="font-mono" />
                 </F>
                 <F label="Home Address" auto={a('kinAddress')} className="sm:col-span-2">

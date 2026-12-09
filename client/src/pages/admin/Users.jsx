@@ -59,7 +59,7 @@ export default function Users() {
 
   return (
     <div>
-      <PageHeader title="Users" sub="Ke MediDesk e dhukte parbe">
+      <PageHeader title="Users" sub="Who can sign in to MediDesk">
         <button className="btn btn-primary" onClick={() => setModal({ mode: 'add', form: blank })}>
           <FaPlus /> Add user
         </button>
@@ -112,17 +112,17 @@ export default function Users() {
             </Field>
             <Field label="Role">
               <select className="select w-full" value={f.role} onChange={setF('role')}>
-                <option value="staff">Staff — form banano ar edit</option>
-                <option value="admin">Admin — sob kichu (users, delete, activity)</option>
+                <option value="staff">Staff — make and edit forms</option>
+                <option value="admin">Admin — everything (users, deleting, activity log)</option>
               </select>
             </Field>
-            <Field label={modal.mode === 'add' ? 'Password' : 'New password (faka rakhle bodlabe na)'}>
+            <Field label={modal.mode === 'add' ? 'Password' : 'New password (leave empty to keep it)'}>
               <input className="input w-full" type="text" required={modal.mode === 'add'} minLength={8} value={f.password} onChange={setF('password')} placeholder="At least 8 characters" />
             </Field>
             {modal.mode === 'edit' && (
               <label className="flex cursor-pointer items-center gap-3">
                 <input type="checkbox" className="toggle toggle-primary" checked={f.active} onChange={setF('active')} />
-                <span className="text-sm">Account on (bondho korle login korte parbe na)</span>
+                <span className="text-sm">Account on (when off, this user cannot sign in)</span>
               </label>
             )}
             <div className="mt-2 flex justify-end gap-2">

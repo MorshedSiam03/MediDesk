@@ -64,7 +64,7 @@ export default function Profile() {
           <h2 className="mb-1 flex items-center gap-2 font-display text-lg font-bold">
             <FaLock className="text-primary" /> Change password
           </h2>
-          <p className="mb-4 text-sm text-base-content/55">Bodlale onno sob device theke logout hoye jabe.</p>
+          <p className="mb-4 text-sm text-base-content/55">Changing it logs you out on every other device.</p>
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label="Current password">
               <input className="input w-full" type="password" required autoComplete="current-password" value={pw.currentPassword} onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })} />

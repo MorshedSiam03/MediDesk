@@ -142,7 +142,7 @@ export default function ImageViewer({ urls, onRescan, busy = false }) {
       <div
         ref={boxRef}
         className={`relative touch-none select-none overflow-hidden bg-[repeating-conic-gradient(rgb(0_0_0/0.04)_0_25%,transparent_0_50%)] bg-[length:16px_16px] ${
-          full ? 'flex-1 rounded-2xl' : 'h-72 rounded-2xl border border-base-300 lg:h-80'
+          full ? 'flex-1 rounded-2xl' : 'h-[28rem] rounded-2xl border border-base-300 lg:h-[max(28rem,calc(100vh-20rem))]'
         } ${view.z > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in'}`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -226,10 +226,10 @@ export default function ImageViewer({ urls, onRescan, busy = false }) {
             onRescan(rots);
           }}
         >
-          <FaWandMagicSparkles /> Ghurano chobi diye abar scan korun
+          <FaWandMagicSparkles /> Scan again with the rotated image
         </button>
       )}
-      {!full && <p className="mt-2 text-center text-[11px] text-base-content/45">Scroll / pinch = zoom · tene sorano · double click = zoom</p>}
+      {!full && <p className="mt-2 text-center text-[11px] text-base-content/45">Scroll or pinch to zoom · drag to move · double click to zoom</p>}
     </div>
   );
   // Puro screen: body te (kono card er overflow / transform er bhitore atke na thake)

@@ -7,9 +7,9 @@ import { errMsg } from '../lib/api';
 import Logo from '../components/Logo';
 
 const POINTS = [
-  [FaWandMagicSparkles, 'Passport theke AI diye form puron'],
-  [FaPassport, 'MiGRAMS worker form, ek jaygay sob'],
-  [FaFilePdf, 'Ek click e office er PDF'],
+  [FaWandMagicSparkles, 'Forms filled from the passport by AI'],
+  [FaPassport, 'Every MiGRAMS worker form in one place'],
+  [FaFilePdf, 'The office PDF in one click'],
 ];
 
 export default function Login() {
@@ -49,9 +49,9 @@ export default function Login() {
         <Logo light className="relative" />
         <div className="relative max-w-md">
           <h1 className="font-display text-4xl font-extrabold leading-tight">
-            Office er kaj,
+            Office work,
             <br />
-            <span className="text-cyan-300">druto ar nirbhul.</span>
+            <span className="text-cyan-300">fast and accurate.</span>
           </h1>
           <ul className="mt-8 space-y-4">
             {POINTS.map(([Icon, t]) => (
@@ -72,7 +72,7 @@ export default function Login() {
         <form onSubmit={submit} className="hero-rise w-full max-w-sm">
           <Logo className="mb-10 lg:hidden" />
           <h2 className="font-display text-3xl font-bold">Log in</h2>
-          <p className="mt-1 text-base-content/60">Apnar account diye dhukun</p>
+          <p className="mt-1 text-base-content/60">Sign in to your account</p>
 
           <label className="mt-8 flex flex-col gap-1.5">
             <span className="text-sm font-medium text-base-content/75">Email</span>
@@ -95,7 +95,7 @@ export default function Login() {
           <button className="btn btn-primary btn-lg mt-8 w-full shadow-lg shadow-primary/25" disabled={busy}>
             {busy ? <span className="loading loading-spinner" /> : <>Log in <FaArrowRight /></>}
           </button>
-          <p className="mt-6 text-center text-xs text-base-content/50">Account lagle admin ke bolun</p>
+          <p className="mt-6 text-center text-xs text-base-content/50">Need an account? Ask your admin.</p>
         </form>
       </main>
     </div>
