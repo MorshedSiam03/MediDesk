@@ -64,7 +64,7 @@ export function downloadCSV(filename, rows) {
   URL.revokeObjectURL(url);
 }
 
-/** WhatsApp number theke +, space, dash sob baad diye shudhu digit rakhe. Local BD number (017...) -> 88017... */
+/** Keeps only the digits of a WhatsApp number (drops +, spaces, dashes). Local BD number (017...) -> 88017... */
 export const waDigits = (n) => {
   const d = String(n || '').replace(/\D/g, '');
   return /^01\d{9}$/.test(d) ? '88' + d : d;

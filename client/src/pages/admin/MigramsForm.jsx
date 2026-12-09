@@ -32,7 +32,7 @@ import { isSuper } from '../../lib/roles';
 const TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
 const DATE_RE = /^\d{2}\/\d{2}\/\d{4}$/;
 
-// Section A: office er PDF e jemon, bodlay na (sudhu dekhanor jonno)
+// Section A: as on the office PDF, fixed (display only)
 const AGENCY = [
   ['Agency', 'MANGROVE CAREER LINK', FaBuilding],
   ['Reg. No.', 'RL1756', FaHashtag],
@@ -40,14 +40,14 @@ const AGENCY = [
   ['Contact', '01901441551', FaPhone],
 ];
 
-// Koto field puron holo (kin er jonmo tarikh optional, tai gona hoy na)
+// How many fields are filled (kin's date of birth is optional, so not counted)
 const COUNTED = Object.keys(EMPTY_FORM).filter((k) => !['kinDobEnglish', 'kinDobLocal'].includes(k));
 const WORKER_KEYS = ['name', 'passportNumber', 'dateOfBirth', 'gender', 'address', 'phone', 'fatherName'];
 const KIN_KEYS = ['kinName', 'kinRelationship', 'kinPhone', 'kinGender', 'kinAddress'];
 
 /* ---------------- Small building blocks ---------------- */
 
-/** CAPITAL e lekha input (form e "BLOCK LETTER" lagbe). auto = passport theke bosheche (miliye nite hobe) */
+/** Input in CAPITALS (the form needs "BLOCK LETTERS"). auto = filled from the passport (needs checking) */
 function Cap({ value, onChange, className = '', auto = false, ...rest }) {
   return (
     <input
@@ -59,7 +59,7 @@ function Cap({ value, onChange, className = '', auto = false, ...rest }) {
   );
 }
 
-/** Label + input. auto hole label er pashe "from passport" chip */
+/** Label + input. With auto, a "from passport" chip next to the label */
 function F({ label, auto, hint, className = '', children }) {
   return (
     <label className={`flex flex-col gap-1.5 ${className}`}>
@@ -77,7 +77,7 @@ function F({ label, auto, hint, className = '', children }) {
   );
 }
 
-/** Pashapashi button (select er bodole): MALE / FEMALE, FATHER / MOTHER / SPOUSE */
+/** Side-by-side buttons (instead of a select): MALE / FEMALE, FATHER / MOTHER / SPOUSE */
 function Segmented({ options, value, onChange, auto }) {
   return (
     <div className={`grid gap-1 rounded-field border p-1 ${auto ? 'border-primary/40 bg-primary/5' : 'border-base-300 bg-base-200/60'}`} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
@@ -101,7 +101,7 @@ function Segmented({ options, value, onChange, auto }) {
   );
 }
 
-/** Form er ek ekta ongsho: letter badge (B, C), title, koto ta puron holo */
+/** One part of the form: letter badge (B, C), title, how many are filled */
 function Card({ letter, icon: Icon, title, sub, done, total, action, children }) {
   const complete = total && done === total;
   return (
@@ -157,22 +157,22 @@ function Ring({ value, total }) {
 
 /* ---------------- Passport scan ---------------- */
 
-/** Passport copy dile scan kore form puron */
+/** Scan a passport copy and fill the form */
 function PassportScanBox({ onFilled }) {
   const inputRef = useRef(null);
   const [state, setState] = useState({ status: 'idle', progress: 0, msg: '', found: [] });
   const [drag, setDrag] = useState(false);
-  // Passport er chobi (PDF hole prottek page): form er sathe milanor jonno dekhai
+  // Passport images (each page of a PDF): shown to compare with the form
   const [previews, setPreviews] = useState([]);
   useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
-  // Page gulor chobi (ghuriye abar scan korar jonno)
+  // Page images (to rotate and scan again)
   const pagesRef = useRef([]);
 
   const run = async (files) => {
     setState({ status: 'scanning', progress: 1, msg: 'Starting...', found: [] });
     try {
       const { scanPassport, scanPassportDetails, pdfToImages } = await import('../../lib/passportScan');
-      // PDF hole prottek page chobi kore ni
+      // For a PDF, turn each page into an image
       const images = [];
       for (const f of files) {
         if (f.type === 'application/pdf') {
@@ -184,7 +184,7 @@ function PassportScanBox({ onFilled }) {
       pagesRef.current = images;
       setPreviews(images.map((img) => URL.createObjectURL(img)));
 
-      // 1) AI (server e Gemini): shobcheye nirbhul. Set up na thakle / fail korle niche browser OCR.
+      // 1) AI (Gemini on the server): most accurate. If not set up / it fails, the browser OCR below.
       setState((s) => ({ ...s, progress: 10, msg: 'Reading with AI...', ai: true }));
       try {
         const { form: aiForm, verified } = await aiScanPassport(images);
@@ -210,14 +210,14 @@ function PassportScanBox({ onFilled }) {
         setState((s) => ({ ...s, progress: Math.min(99, Math.round(((step + p / 100) / steps) * 100)), msg: msg || s.msg }));
 
       // 1) English OCR: "Personal data and emergency contact" page (baba, ma, address, emergency contact)
-      //    ar ek-i shathe nicher MRZ line (passport no, naam, jonmo tarikh, gender)
+      //    and at the same time the MRZ lines at the bottom (passport no, name, date of birth, gender)
       for (const img of images) {
         const r = await scanPassportDetails(img, progress);
         if (r.personal && count(r.personal) > count(personal)) personal = r.personal;
         if (r.mrz?.passportNumberValid && !mrz) mrz = r.mrz;
         step++;
       }
-      // 2) MRZ na pele (ba naam na pele): MRZ er jonno banano model diye abar (dhire, kintu kharap chobi teo pore)
+      // 2) No MRZ (or no name): again with the MRZ model (slower, but reads poor images too)
       if (mrz && !mrz.name && !personal?.name) {
         steps += images.length;
         for (const img of images) {
@@ -411,7 +411,7 @@ export default function MigramsForm() {
   const [loading, setLoading] = useState(!isNew);
   const [busy, setBusy] = useState('');
   const [scanKey, setScanKey] = useState(0);
-  // Passport theke boshano field (nije bodlale chinho chole jay)
+  // Fields filled from the passport (the mark goes away when edited)
   const [auto, setAuto] = useState(() => new Set());
 
   useEffect(() => {
@@ -460,7 +460,7 @@ export default function MigramsForm() {
     touch(k);
     setF((s) => ({ ...s, [k]: formatBdPhone(v) }));
   };
-  // Relationship FATHER: Kin er naam = worker er Father's Name
+  // Relationship FATHER: kin name = the worker's Father's Name
   const setRelation = (v) => {
     touch('kinRelationship', 'kinGender');
     setF((s) => ({
@@ -470,7 +470,7 @@ export default function MigramsForm() {
       ...(v === 'FATHER' && s.fatherName && { kinName: s.fatherName }),
     }));
   };
-  // Father's Name bodlale, Kin = FATHER hole tar naam o shathe bodlay (alada kore lekha naam thakle na)
+  // When Father's Name changes and Kin = FATHER, the kin name follows (not if a different name was typed)
   const setFatherName = (v) => {
     touch('fatherName');
     setF((s) => ({
@@ -488,13 +488,13 @@ export default function MigramsForm() {
     setAuto(new Set(Object.keys(filled)));
   };
 
-  /** Notun, khali form (porer joner jonno) */
+  /** New, empty form (for the next person) */
   const startNew = () => {
     if (!isNew) return navigate('/migrams/new');
     setF(EMPTY_FORM);
     setMeta(null);
     setAuto(new Set());
-    setScanKey((k) => k + 1); // passport box o khali
+    setScanKey((k) => k + 1); // clear the passport box too
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -511,7 +511,7 @@ export default function MigramsForm() {
   const save = async (andDownload = false) => {
     const p = problem();
     if (p) return toast.error(p);
-    // Saved form e onno joner passport boshale ager joner form muche jeto: notun form hisebe save kori
+    // Putting another person's passport on a saved form would overwrite the old one: save as a new form
     let asNew = isNew;
     if (!isNew && meta?.passportNumber && f.passportNumber.trim().toUpperCase() !== meta.passportNumber) {
       asNew = confirm(
@@ -529,7 +529,7 @@ export default function MigramsForm() {
         } catch (e) {
           toast.error(`Saved, but the PDF could not be downloaded: ${errMsg(e)}. Open the form from the list to download it.`);
         }
-        // Save & Download er por form khali, porer joner jonno
+        // After Save & Download the form is cleared for the next person
         startNew();
       } else if (asNew) navigate(`/migrams/${data.item._id}`, { replace: isNew });
       else setMeta(data.item);
@@ -591,7 +591,7 @@ export default function MigramsForm() {
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-200/80">MiGRAMS · Foreign Workers Information</p>
             <h1 className="mt-1 font-display text-2xl font-bold text-balance wrap-break-word md:text-3xl">{isNew ? 'New worker form' : f.name || 'MiGRAMS form'}</h1>
             {!isNew && f.passportNumber && <p className="mt-1 font-mono text-sm text-white/70">{f.passportNumber}</p>}
-            {/* A. Recruitment Agency: PDF e hubohu ei bhabe thake, bodlano jay na */}
+            {/* A. Recruitment Agency: exactly as on the PDF, cannot be changed */}
             <div className="mt-4 flex flex-wrap gap-2" title="A. Recruitment Agency Information — fixed on the PDF">
               {AGENCY.map(([k, v, Icon]) => (
                 <span key={k} className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs ring-1 ring-white/10 backdrop-blur">

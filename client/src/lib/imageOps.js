@@ -1,4 +1,4 @@
-// Chhoto grayscale image tools (OCR er age chobi porishkar korar jonno). DOM chara, tai test e o chole.
+// Small grayscale image tools (to clean images before OCR). No DOM, so they also run in tests.
 // Image = { data: Uint8ClampedArray (1 byte per pixel, 0 = kalo), width, height }
 
 /** RGBA (canvas ImageData) -> gray */
@@ -9,12 +9,12 @@ export function toGray({ data, width, height }) {
 }
 
 /**
- * Bicubic (Catmull-Rom) e boro/choto kora. Browser er canvas boro korle lekha jhapsa hoy,
- * choto screenshot er OCR er jonno eta onek bhalo.
+ * Bicubic (Catmull-Rom) resize. Canvas upscaling blurs text,
+ * so this is much better for OCR of small screenshots.
  */
 export function resizeCubic(img, W, H) {
   const pass = (src, sw, sh, dw, horizontal) => {
-    // ek dik e resize: horizontal hole width bodlay, na hole height
+    // resize along one axis: width when horizontal, otherwise height
     const [ow, oh] = horizontal ? [dw, sh] : [sw, dw];
     const out = new Float32Array(ow * oh);
     const n = horizontal ? sw : sh;
@@ -44,7 +44,7 @@ export function resizeCubic(img, W, H) {
   return { data: Uint8ClampedArray.from(v), width: W, height: H };
 }
 
-/** gray -> RGBA (canvas e boshanor jonno) */
+/** gray -> RGBA (to put on a canvas) */
 export function toRGBA({ data, width, height }) {
   const out = new Uint8ClampedArray(width * height * 4);
   for (let j = 0, i = 0; j < data.length; j++, i += 4) {
@@ -65,8 +65,8 @@ export function crop(img, x0, y0, x1, y1) {
 }
 
 /**
- * Median filter (radius 1 = 3x3, 2 = 5x5). Passport er patla background line muche jay,
- * mota lekha thake. Prottek row te sliding histogram, tai boro chobi teo druto.
+ * Median filter (radius 1 = 3x3, 2 = 5x5). Removes the thin background lines of a passport,
+ * keeps the thick text. Sliding histogram per row, so it is fast on large images too.
  */
 export function median({ data, width, height }, r = 2) {
   const out = new Uint8ClampedArray(width * height);
@@ -94,7 +94,7 @@ export function median({ data, width, height }, r = 2) {
   return { data: out, width, height };
 }
 
-/** t er niche kalo, upore shada */
+/** below t black, above white */
 export function threshold({ data, width, height }, t) {
   const out = new Uint8ClampedArray(data.length);
   for (let i = 0; i < data.length; i++) out[i] = data[i] < t ? 0 : 255;
@@ -116,7 +116,7 @@ export function normalize({ data, width, height }) {
   return { data: out, width, height };
 }
 
-/** Charpashe shada border (OCR line er dhar e lekha bhalo pore na) */
+/** White border all around (OCR reads text at the very edge poorly) */
 export function pad({ data, width, height }, p = 20) {
   const w = width + p * 2;
   const h = height + p * 2;

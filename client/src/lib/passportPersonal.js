@@ -1,30 +1,30 @@
-// Bangladeshi passport er "PERSONAL DATA AND EMERGENCY CONTACT" page (OCR) theke
-// baba, ma, permanent address ar emergency contact ber kora. Shob label English e thake:
+// From the "PERSONAL DATA AND EMERGENCY CONTACT" page of a Bangladeshi passport (OCR),
+// get the father, mother, permanent address and emergency contact. All labels are in English:
 //   Name / Father's Name / Mother's Name / Legal Guardian's Name / Permanent Address
 //   Emergency Contact: Name / Relationship / Address / Telephone No.
-// Page er background design OCR e onek "noise" dey. Tai prottek word er position dekhi:
-// value gulo label er dan pashe ekta column e thake, CAPITAL lekha, kachakachi.
-// Label er theke dure / chhoto hater / ajob chinho wala word bad.
-// Pure functions (DOM chara) — passportScan.js OCR kore, ekhane shudhu bujhe.
+// The page background gives OCR a lot of "noise", so each word's position is checked:
+// values sit in one column right of the labels, in CAPITALS, close together.
+// Words far from the label / in lower case / with odd symbols are dropped.
+// Pure functions (no DOM) — passportScan.js does the OCR, this only interprets it.
 
 import { crop, median, threshold, normalize, pad } from './imageOps.js';
 
 const LABELS = [
   ['guardian', /guard[il1]an/i],
-  // "Father's Name" (OCR e "Narme", "Nane" o hoy). "Relationship: FATHER" er sathe jeno na mile, tai 's lagbe
+  // "Father's Name" (OCR also gives "Narme", "Nane"). Needs the 's so "Relationship: FATHER" does not match
   ['father', /fath[ea]r\W{0,3}s\s*n/i],
-  ['mother', /[a-z]?oth[ea]r\W{0,3}s\s*n/i], // "Mother's", OCR e "peothers" o hoy
+  ['mother', /[a-z]?oth[ea]r\W{0,3}s\s*n/i], // "Mother's", OCR also gives "peothers"
   ['permanent', /p[ea]r?m\w*\s*add?r/i],
-  // Choto/jhapsa chobi te OCR "SEmwegency Contact", "Rewtonship", "Talnphone" o pore
+  // On small/blurry images OCR also reads "SEmwegency Contact", "Rewtonship", "Talnphone"
   ['emergency', /emerg\w*\s*cont|ency\s*cont/i],
   ['relationship', /relat[il1]on|\bre\w{1,5}ship/i],
   ['telephone', /tel[ea]ph|\bt\w{2,4}phone|phone\s*n/i],
   ['address', /\badd?ress/i],
-  // "Name:", OCR e "Nanw:", "Narme." o hoy. Case-sensitive: value CAPITAL e thake ("NABI," label na)
+  // "Name:", OCR also gives "Nanw:", "Narme.". Case-sensitive: values are in CAPITALS ("NABI," is not a label)
   ['name', /(^|[^A-Za-z'’])Na[a-z]{1,3}\s*[:;.,|]/],
 ];
 
-// Data page (photo wala page) shuru hole thamo
+// Stop where the data page (the photo page) starts
 const STOP = /people.?s\s*rep|republic\s*of|surname|given\s*name|country\s*code|passport\s*number/i;
 
 const RELATIONS = [
@@ -32,14 +32,14 @@ const RELATIONS = [
   'GRANDFATHER', 'GRANDMOTHER', 'GRANDSON', 'GRANDDAUGHTER', 'UNCLE', 'AUNT', 'COUSIN',
 ];
 
-/** OCR er choto bhul: "NARSINGD!" / "NARSINGDl" -> "NARSINGDI" */
+/** Small OCR mistakes: "NARSINGD!" / "NARSINGDl" -> "NARSINGDI" */
 const fixToken = (t) => {
   let v = t.replace(/^[|:;.,'"‘’]+/, '').replace(/[|"]+$/, '');
   if (/[A-Z]{2}/.test(v)) v = v.replace(/[!|]/g, 'I').replace(/(?<=[A-Z])l|l(?=[A-Z])/g, 'I');
   return v;
 };
 
-/** Value er word: CAPITAL okkhor / digit, koma, hyphen ityadi. "Tes", "Lo" er moto noise na */
+/** A value word: CAPITAL letters / digits, commas, hyphens etc. Not noise like "Tes", "Lo" */
 const isValueWord = (t) => /^[A-Z0-9(+][A-Z0-9,.\-/()'&]*$/.test(t) || /^[-,&]$/.test(t);
 
 const tidy = (s) =>
@@ -51,16 +51,16 @@ const tidy = (s) =>
     .replace(/^[\s,.\-:;']+|[\s,:;'-]+$/g, '')
     .trim();
 
-/** "KARIMGANJ, WARD NO-01, ... - 1631, NARSINGDI" er moto: koma/hyphen er charpash thik kora */
+/** Like "KARIMGANJ, WARD NO-01, ... - 1631, NARSINGDI": fix spacing around commas/hyphens */
 export const tidyAddress = (s) =>
   tidy(s)
-    .replace(/([A-Z])\.\s+(?=[A-Z0-9])/g, '$1, ') // "DASHAR. MURSHIDABAD" -> "DASHAR, MURSHIDABAD" (NO.01 thik thake)
+    .replace(/([A-Z])\.\s+(?=[A-Z0-9])/g, '$1, ') // "DASHAR. MURSHIDABAD" -> "DASHAR, MURSHIDABAD" (NO.01 stays)
     .replace(/\s*,\s*/g, ', ')
     .replace(/(,\s*)+/g, ', ')
     .replace(/\s+-+\s*|\s*-+\s+/g, ' - ')
     .replace(/[,\s-]+$/, '');
 
-/** Phone: shudhu + ar digit. OCR er O/I/l ke 0/1 kore */
+/** Phone: only + and digits. OCR O/I/l become 0/1 */
 export function tidyPhone(s) {
   const d = String(s || '')
     .toUpperCase()
@@ -76,7 +76,7 @@ export function tidyPhone(s) {
   return `+${p}`;
 }
 
-/** OCR er relationship ("FATHER.", "FATMER") ke shothik shobdo kora */
+/** Turn an OCR relationship ("FATHER.", "FATMER") into the right word */
 function tidyRelation(s) {
   const v = String(s || '').toUpperCase().replace(/[^A-Z]/g, '');
   if (!v) return '';
@@ -89,7 +89,7 @@ function tidyRelation(s) {
   return bestScore >= 0.6 ? best : v;
 }
 
-/** 0..1: duita lekha koto mil (Levenshtein) */
+/** 0..1: how similar two texts are (Levenshtein) */
 export function similarity(a, b) {
   if (!a || !b) return 0;
   const m = a.length;
@@ -105,7 +105,7 @@ export function similarity(a, b) {
 
 const addrWords = (s) => s.split(/[\s,.-]+/).filter((w) => w.length >= 3);
 
-/** Duita address ek-i kina: chhotota-r beshirbhag shobdo boro ta te (OCR er choto bhul shoho) ache */
+/** Whether two addresses are the same: most words of the shorter one are in the longer one (allowing small OCR mistakes) */
 function sameAddress(a, b) {
   if (similarity(a, b) >= 0.75) return true;
   const [short, long] = addrWords(a).length <= addrWords(b).length ? [addrWords(a), addrWords(b)] : [addrWords(b), addrWords(a)];
@@ -114,7 +114,7 @@ function sameAddress(a, b) {
   return hits / short.length >= 0.6;
 }
 
-/** Kin er gender relationship theke */
+/** Kin's gender from the relationship */
 export function genderOfRelation(rel = '') {
   const r = rel.toUpperCase();
   // Spouse = stri (worker beshir bhag purush)
@@ -124,8 +124,8 @@ export function genderOfRelation(rel = '') {
 }
 
 /**
- * Ekta line er word gulo theke value: label er por theke shuru, kachakachi CAPITAL word,
- * boro faka (noise er dike) pele thame.
+ * Value from the words of one line: starts after the label, CAPITAL words close together,
+ * stops at a big gap (towards the noise).
  */
 function takeValue(words, from, lineH, valueX = null) {
   const out = [];
@@ -134,7 +134,7 @@ function takeValue(words, from, lineH, valueX = null) {
     const w = words[i];
     const t = fixToken(w.text);
     if (!t) continue;
-    // Value column jana thakle, prothom word oi column er kache thakte hobe
+    // When the value column is known, the first word must be near it
     if (!out.length && valueX !== null && Math.abs(w.x0 - valueX) > lineH * 2) {
       if (w.x0 > valueX) break;
       continue;
@@ -142,7 +142,7 @@ function takeValue(words, from, lineH, valueX = null) {
     if (lastX !== null && w.x0 - lastX > lineH * 2.2) break;
     if (!isValueWord(t)) {
       if (out.length) break;
-      continue; // value shuru hoyar ager noise ("|", "Nan")
+      continue; // noise before the value starts ("|", "Nan")
     }
     out.push({ ...w, text: t });
     lastX = w.x1;
@@ -156,8 +156,8 @@ const medianOf = (arr) => {
 };
 
 /**
- * Word gulor charpasher ghor (oi tuku abar alada kore porar jonno).
- * Noise word onek boro hote pare, tai height = page er shadharon lekhar height (textH).
+ * The box around the words (to read just that part again).
+ * Noise words can be very tall, so height = the normal text height of the page (textH).
  */
 function box(ws, textH) {
   const h = Math.min(medianOf(ws.map((w) => w.y1 - w.y0)), textH * 1.3) || textH;
@@ -166,18 +166,18 @@ function box(ws, textH) {
 }
 
 /**
- * OCR lines -> raw { field: [{ text, conf, box }] } (address 2 line hole 2 ta part).
- * lines: [{ text, words: [{ text, conf, x0, x1, y0, y1 }] }] (linesFromTesseract theke), ba shudhu text.
- * Kono label na pele null.
+ * OCR lines -> raw { field: [{ text, conf, box }] } (an address on 2 lines has 2 parts).
+ * lines: [{ text, words: [{ text, conf, x0, x1, y0, y1 }] }] (from linesFromTesseract), or plain text.
+ * null when no label is found.
  */
 export function findPersonalFields(input) {
   const lines = typeof input === 'string' ? textToLines(input) : input;
   const raw = {};
   let inEmergency = false;
-  let current = null; // address 2 line e jay: porer line ekhane jog hoy
-  let valueX = null; // value column koto x e shuru
+  let current = null; // an address runs over 2 lines: the next line is added here
+  let valueX = null; // x where the value column starts
   let found = 0;
-  // Page er shadharon lekhar height: porishkar (confidence beshi) word gulor majhamajhi
+  // Normal text height of the page: the median of the clean (high confidence) words
   const good = lines.flatMap((l) => l.words).filter((w) => w.conf >= 70 && w.text.length >= 3);
   const textH = medianOf(good.map((w) => w.y1 - w.y0)) || 30;
 
@@ -188,8 +188,8 @@ export function findPersonalFields(input) {
     else raw[key] = [part];
   };
 
-  // Label pawa gelo kintu value pora jayni (jemon phone): label er dan pashe value column e ekta ghor
-  // dhore rakhi, refineFields oi jayga ta abar pore
+  // Label found but the value was not read (e.g. phone): keep a box in the value column right of the label,
+  // refineFields reads that area again
   const blank = (key, words, wide) => {
     if (valueX === null || raw[key]) return;
     const sure = words.filter((w) => w.conf >= 50);
@@ -206,7 +206,7 @@ export function findPersonalFields(input) {
 
     const hit = LABELS.find(([, re]) => re.test(line.text));
     if (!hit) {
-      // "Telephone No:" label pora na gele o: emergency section e +880 / 01XXXXXXXXX er moto number
+      // Even if the "Telephone No:" label was not read: a number like +880 / 01XXXXXXXXX in the emergency section
       if (inEmergency && !raw.kinPhone?.some((p) => p.text)) {
         const ph = words.filter((w) => /^\+?(88)?01\d{8,9}$/.test(w.text.replace(/[^+\d]/g, '')));
         if (ph.length) {
@@ -216,14 +216,14 @@ export function findPersonalFields(input) {
         }
       }
       if (!current) continue;
-      // Address er porer line: value column er kachakachi theke shuru hole
+      // Next line of an address: if it starts near the value column
       const start = words.findIndex((w) => valueX === null || Math.abs(w.x0 - valueX) < lineH * 2.5);
       if (start >= 0) put(current, takeValue(words, start, lineH, valueX), lineH, true);
-      current = null; // address 2 line er beshi hoy na
+      current = null; // an address is never more than 2 lines
       continue;
     }
 
-    // Label kon word e shesh: line text e label er shesh index theke word index
+    // Which word ends the label: word index from the label end in the line text
     const [key, re] = hit;
     const m = line.text.match(re);
     let labelEnd = m.index + m[0].length;
@@ -248,7 +248,7 @@ export function findPersonalFields(input) {
 
     switch (key) {
       case 'emergency':
-        // Page er upore shironam "PERSONAL DATA AND EMERGENCY CONTACT" — eta section na
+        // The page title "PERSONAL DATA AND EMERGENCY CONTACT" — not a section
         if (!/person|data/i.test(line.text)) inEmergency = true;
         break;
       case 'father':
@@ -281,13 +281,13 @@ export function findPersonalFields(input) {
         if (!vw.length) blank('kinPhone', labelWords);
         break;
       case 'name':
-        // Permanent Address er nicher "Name:" = Emergency Contact er naam (label ta pora na gele o).
-        // OCR line er kram ulta-palta korte pare, tai jayga (y) dekhe
+        // "Name:" below Permanent Address = the Emergency Contact name (even if its label was not read).
+        // OCR may mix up the line order, so go by position (y)
         if (inEmergency || (raw.address && medianOf(words.map((w) => w.y0)) > raw.address[0].box.y1)) {
           inEmergency = true;
           if (!raw.kinName) put('kinName', vw, lineH);
         } else if (raw.fatherName && !raw.motherName) {
-          // Label er kram shob passport e ek: Father's Name er thik porer "...'s Name" = Mother's Name
+          // The label order is the same in every passport: the "...'s Name" right after Father's Name = Mother's Name
           put('motherName', vw, lineH);
         } else if (!raw.name) put('name', vw, lineH);
         break;
@@ -300,7 +300,7 @@ export function findPersonalFields(input) {
 const TEXT_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789,.-/ ';
 const PHONE_CHARS = '+0123456789';
 
-// Ekta line er chobi kotobhabe porishkar kore pori; jeta te OCR er confidence beshi seta nei
+// Read a line image cleaned in several ways; keep the one with the highest OCR confidence
 const VARIANTS = [
   (img) => pad(threshold(median(img, 2), 110)),
   (img) => pad(threshold(median(img, 1), 75)),
@@ -309,10 +309,10 @@ const VARIANTS = [
 ];
 
 /**
- * Prottek field er line ta (raw[key][i].box) gray chobi theke kete, CAPITAL/digit only OCR e abar pori.
- * Background design muche (median filter) porle onek porishkar ashe.
+ * Cut each field's line (raw[key][i].box) from the gray image and read it again with CAPITALS/digits-only OCR.
+ * Removing the background (median filter) first gives much cleaner text.
  * readLine(img, whitelist) => Promise<{ text, confidence }>  (img = imageOps gray image)
- * raw ke bodle dey (text/conf bhalo hole), ar raw-i return kore.
+ * Updates raw (when the text/conf is better) and returns raw.
  */
 export async function refineFields(raw, gray, readLine, onStep = () => {}) {
   if (!raw) return raw;
@@ -322,8 +322,8 @@ export async function refineFields(raw, gray, readLine, onStep = () => {}) {
     const b = part.box;
     const img = crop(gray, b.x0, b.y0, b.x1, b.y1);
     if (img.width >= 8 && img.height >= 8) {
-      // Prothom pora + prottek variant er pora: ek-i lekha (space chara) joto bar ashe tar confidence jog hoy
-      // (voting). Ekta reading kakotaliyo beshi confidence dekhalei jete na pare — digit er bhul kome.
+      // First read + each variant read: confidence is summed for each time the same text (without spaces) appears
+      // (voting). One reading with an accidentally high confidence cannot win alone — fewer digit mistakes.
       const votes = new Map();
       const vote = (text, conf) => {
         const k = text.replace(/\s/g, '');
@@ -341,7 +341,7 @@ export async function refineFields(raw, gray, readLine, onStep = () => {}) {
           continue;
         }
         const text = String(r?.text || '').replace(/\s+/g, ' ').trim();
-        // Khub chhoto lekha ("R") onek shomoy bhul kintu confidence beshi dekhay — tai length o mil hote hobe
+        // Very short text ("R") is often wrong but shows a high confidence — so the length must match too
         const lengthOk = text.length >= part.text.length * 0.6 || part.conf < 20;
         if (text && lengthOk && r.confidence > 0) vote(text, r.confidence);
       }
@@ -353,7 +353,7 @@ export async function refineFields(raw, gray, readLine, onStep = () => {}) {
   return raw;
 }
 
-/** raw (findPersonalFields) -> porishkar { name, fatherName, ..., kinPhone }. Kichui na pele null. */
+/** raw (findPersonalFields) -> clean { name, fatherName, ..., kinPhone }. null when nothing is found. */
 export function cleanPersonalFields(raw) {
   if (!raw) return null;
   const join = (k) => (raw[k] || []).map((p) => p.text).join(' ');
@@ -368,13 +368,13 @@ export function cleanPersonalFields(raw) {
     kinAddress: tidyAddress(join('kinAddress')),
     kinPhone: tidyPhone(join('kinPhone').replace(/\s/g, '')),
   };
-  // "Father's Name" label pora na gele baba/ma er naam worker er "Name" e chole ashe: bad (MRZ er naam boshbe)
+  // If the "Father's Name" label was not read, a parent's name lands in the worker's "Name": drop it (the MRZ name is used)
   if (out.name && [out.fatherName, out.motherName].some((n) => n && similarity(out.name, n) >= 0.7)) out.name = '';
-  // Emergency contact baba/ma hole naam ta upore-r Father's/Mother's Name er sathe milai (beshi porishkar thake)
+  // If the emergency contact is a parent, take the name from Father's/Mother's Name above (it reads cleaner)
   if (out.kinRelationship === 'FATHER' && out.fatherName && similarity(out.kinName, out.fatherName) >= 0.5) out.kinName = out.fatherName;
   if (out.kinRelationship === 'MOTHER' && out.motherName && similarity(out.kinName, out.motherName) >= 0.5) out.kinName = out.motherName;
-  // Emergency address ar permanent address prae shob shomoy ek. Duitar shobdo mile gele, jeta beshi
-  // complete (beshi shobdo) seta duitai; shoman hole jetar OCR confidence beshi
+  // The emergency and permanent addresses are almost always the same. If their words match, the more
+  // complete one (more words) is used for both; if equal, the one with the higher OCR confidence
   if (out.address && out.kinAddress && sameAddress(out.address, out.kinAddress)) {
     const wa = addrWords(out.address).length;
     const wk = addrWords(out.kinAddress).length;
@@ -388,7 +388,7 @@ export function cleanPersonalFields(raw) {
 /** Ek dhape: OCR lines -> porishkar fields */
 export const parsePersonalPage = (input) => cleanPersonalFields(findPersonalFields(input));
 
-/** Shudhu text thakle: prottek word ke kalponik position dei (column check chara) */
+/** Plain text only: give each word a made-up position (no column check) */
 function textToLines(text) {
   return String(text || '')
     .split('\n')
@@ -405,7 +405,7 @@ function textToLines(text) {
     });
 }
 
-/** tesseract.js result (blocks: true) -> findPersonalFields er line list */
+/** tesseract.js result (blocks: true) -> the line list for findPersonalFields */
 export function linesFromTesseract(data) {
   const lines = [];
   for (const b of data?.blocks || []) {

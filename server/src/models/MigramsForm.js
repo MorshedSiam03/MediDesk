@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 
 // MiGRAMS "Foreign Workers Information for Malaysia" form: worker + next of kin.
-// Agency info (section A) PDF template ei bandha, tai ekhane rakhi na.
+// Agency info (section A) is fixed in the PDF template, so it is not stored here.
 const text = (max) => ({ type: String, trim: true, uppercase: true, maxlength: max, default: '' });
 
 const migramsFormSchema = new mongoose.Schema(
@@ -9,7 +9,7 @@ const migramsFormSchema = new mongoose.Schema(
     // B. Workers Information
     name: { ...text(100), required: true },
     passportNumber: { ...text(20), required: true },
-    dateOfBirth: text(20), // DD/MM/YYYY, PDF e jemon chhapa hoy
+    dateOfBirth: text(20), // DD/MM/YYYY, as printed on the PDF
     gender: { type: String, enum: ['MALE', 'FEMALE', ''], default: '' },
     address: text(250),
     phone: text(30),

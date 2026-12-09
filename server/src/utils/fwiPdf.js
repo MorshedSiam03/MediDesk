@@ -1,7 +1,7 @@
-// "FOREIGN WORKERS INFORMATION FOR MALAYSIA" (MiGRAMS) form er PDF.
-// assets/fwi-template.pdf = office er ashol PDF, shudhu worker ar next-of-kin er lekha muche dewa
-// (table, logo, agency info, remarks sob hubohu). Ekhane oi template e same jaygay, same font
-// (template er bhetorer Arial), same size (9pt) e notun lekha boshai — tai design ek chul o bodlay na.
+// "FOREIGN WORKERS INFORMATION FOR MALAYSIA" (MiGRAMS) form PDF.
+// assets/fwi-template.pdf = the office's real PDF with only the worker and next-of-kin text removed
+// (table, logo, agency info, remarks all unchanged). New text is placed on that template at the same spots, in the same font
+// (the template's own Arial) and size (9pt) — so the design does not change at all.
 import fs from 'fs';
 import zlib from 'zlib';
 import { fileURLToPath } from 'url';
@@ -25,8 +25,8 @@ import {
 const TEMPLATE = fileURLToPath(new URL('../assets/fwi-template.pdf', import.meta.url));
 
 /*
- * Prottek value kothay boshe: x, y = original PDF e lekhar baseline (point), w = ghore koto choura jayga.
- * Original er moto 9pt; lekha boro hole font choto hoy, tao na dhorle 2 line.
+ * Where each value goes: x, y = text baseline on the original PDF (points), w = width available in the box.
+ * Like the original, 9pt; long text gets a smaller font, and 2 lines if it still does not fit.
  */
 const SLOTS = {
   name: { x: 123.3, y: 629.49, w: 232 },
@@ -50,13 +50,13 @@ const SIZE = 9;
 const MIN_SIZE = 6.5;
 
 let cached = null;
-/** Template ekbar pori; prottek PDF er jonno tar copy theke shuru */
+/** Read the template once; each PDF starts from a copy of it */
 function templateBytes() {
   if (!cached) cached = fs.readFileSync(TEMPLATE);
   return cached;
 }
 
-/** Font er ToUnicode CMap theke: okkhor -> glyph code (template er Arial e je okkhor gulo ache) */
+/** From the font's ToUnicode CMap: character -> glyph code (the characters in the template's Arial) */
 function readCmap(doc, fontDict) {
   const map = new Map();
   const tu = doc.context.lookup(fontDict.get(PDFName.of('ToUnicode')));
@@ -80,7 +80,7 @@ function readCmap(doc, fontDict) {
   return map;
 }
 
-/** Template er form (X10) theke Arial font (F9) ta khuje page e "FW" nam e lagai */
+/** Find the Arial font (F9) in the template form (X10) and add it to the page as "FW" */
 function attachTemplateFont(doc, page) {
   const resources = page.node.Resources();
   const xobjects = resources.lookup(PDFName.of('XObject'), PDFDict);
@@ -96,16 +96,16 @@ function attachTemplateFont(doc, page) {
   throw new Error('Template font not found');
 }
 
-/** "D'SOUZA" er ' template e nei, kintu ’ ache */
+/** The ' in "D'SOUZA" is not in the template, but ’ is */
 const normalize = (s) =>
   String(s ?? '')
     .toUpperCase()
     .replace(/'/g, '’')
-    .replace(/[^ -~’]/g, '') // PDF er font e shudhu English okkhor
+    .replace(/[^ -~’]/g, '') // the PDF font has English characters only
     .replace(/\s+/g, ' ')
     .trim();
 
-/** Lekha ke shob okkhor-wise bhag: template font e ache (glyph code) ar nei (Helvetica diye) */
+/** Split text by character: in the template font (glyph code) or not (drawn with Helvetica) */
 function runs(text, cmap) {
   const out = [];
   for (const ch of text) {
@@ -120,7 +120,7 @@ function runs(text, cmap) {
   return out;
 }
 
-/** Arial ar Helvetica er okkhor er choura hubohu ek, tai map Helvetica diye mapi */
+/** Arial and Helvetica have the same character widths, so measure with Helvetica */
 function wrap(text, width, helv, size) {
   const words = text.split(' ');
   const lines = [''];
@@ -146,7 +146,7 @@ function draw(page, font, helv, slot, value) {
   const text = normalize(value);
   if (!text) return;
   const { size, lines } = fit(text, slot.w, helv);
-  // 2 line hole ghorer majhkhane: ekta upore, ekta niche
+  // Two lines are centred in the box: one above, one below
   const gap = size * 1.15;
   const ys = lines.length === 1 ? [slot.y] : [slot.y + gap / 2, slot.y - gap / 2];
   lines.forEach((line, i) => {

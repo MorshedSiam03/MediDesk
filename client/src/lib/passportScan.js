@@ -1,13 +1,13 @@
-// Passport copy theke MRZ (passport er nicher 2 line) pore name, passport number ber kora.
-// OCR browser ei hoy (tesseract.js) — kono API key ba server lage na.
-// Passport MRZ er jonno train kora model (public/tessdata/mrz.traineddata, BSD-3,
-// DoubangoTelecom/tesseractMRZ) babohar kori — sadharon English model '<' ke K/L pore.
-// tesseract engine (~4MB) prothom bar nijer site theke ashe, tarpor cache e thake.
+// Read the MRZ (the 2 lines at the bottom of a passport) from a passport copy to get the name and passport number.
+// OCR runs in the browser (tesseract.js) — no API key or server needed.
+// Uses a model trained for passport MRZ (public/tessdata/mrz.traineddata, BSD-3,
+// DoubangoTelecom/tesseractMRZ) — the normal English model reads '<' as K/L.
+// The tesseract engine (~4MB) loads from our own site the first time, then stays cached.
 
 const MRZ_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<';
 
-// OCR engine nijer site theke (public/tessdata, scripts/copy-ocr.mjs copy kore). Website er
-// security header (CSP) CDN theke worker / blob worker load korte dey na.
+// OCR engine from our own site (public/tessdata, copied by scripts/copy-ocr.mjs). The website
+// security header (CSP) does not allow loading workers / blob workers from a CDN.
 const ocrFiles = () => ({
   workerPath: `${window.location.origin}/tessdata/worker.min.js`,
   corePath: `${window.location.origin}/tessdata`,
@@ -30,9 +30,9 @@ const TO_LETTER = { 0: 'O', 1: 'I', 2: 'Z', 5: 'S', 6: 'G', 8: 'B' };
 const digits = (s) => [...s].map((c) => TO_DIGIT[c] || c).join('');
 
 /**
- * OCR er O<->0, I<->1 bhul thik kore. Onek variation try korle 10 e 1 ta emnitei
- * check digit mile jay (false match), tai khub kom candidate try kori:
- * passport number er shamner 2 ghore okkhor thakte pare, baki gulo shadharonoto digit.
+ * Fixes OCR O<->0, I<->1 mistakes. Trying many variations makes 1 in 10 match the
+ * check digit by chance (false match), so only a few candidates are tried:
+ * the first 2 characters of a passport number may be letters, the rest are normally digits.
  */
 function fixPassportNumber(field, check) {
   const cd = TO_DIGIT[check] || check;
@@ -63,12 +63,12 @@ function mrzDate(yymmdd, isExpiry) {
 
 const clean = (line) => line.toUpperCase().replace(/[«‹(\[{]/g, '<').replace(/[^A-Z0-9<]/g, '');
 
-/** OCR text theke TD3 (passport) MRZ parse kore. Na pele null. */
+/** Parses a TD3 (passport) MRZ from OCR text. null if none. */
 export function parseMRZ(text) {
   const lines = text.split('\n').map(clean).filter((l) => l.length >= 28);
-  // Line 2 shuru hoy: passport no(9) + check + nationality(3) + DOB(6).
-  // Line er ekdom shurutei match korte hobe — kono char skip korle shore jaoa line kakotaliyo
-  // bhabe abar mile jete pare ar bhul number "verified" dekhay (test e dhora poreche).
+  // Line 2 starts: passport no(9) + check + nationality(3) + DOB(6).
+  // Must match at the very start of the line — skipping characters lets a shifted line match
+  // by chance and show a wrong number as "verified" (caught in tests).
   const line2Re = /^[A-Z0-9<]{9}[0-9OQDILZSGB][A-Z<]{3}[0-9OQDILZSGB]{6}/;
   const isLine1 = (l) => /^P[A-Z<]/.test(l) && l.includes('<<');
 
@@ -87,14 +87,14 @@ export function parseMRZ(text) {
   if (!l2) return l1 ? { name: parseName(l1), passportNumber: '', passportNumberValid: false } : null;
 
   const pn = fixPassportNumber(l2.slice(0, 9), l2[9]);
-  // Line thik jaygay ache kina: DOB ba expiry er check digit o milte hobe.
-  // Na hole passport number er check digit kakotaliyo bhabe mile "verified" dekhate pare.
+  // Check the line is in the right place: the DOB or expiry check digit must match too.
+  // Otherwise the passport number check digit may match by chance and show "verified".
   const dateOk = (from) => {
     const d = digits(l2.slice(from, from + 6));
     return /^\d{6}$/.test(d) && checkDigit(d) === (TO_DIGIT[l2[from + 6]] || l2[from + 6]);
   };
   const aligned = dateOk(13) || dateOk(21);
-  // Line 2 er 29-42 ghor = personal number (Bangladeshi passport e NID number), 43 = check digit
+  // Line 2 positions 29-42 = personal number (the NID number in Bangladeshi passports), 43 = check digit
   const nidRaw = digits(l2.slice(28, 42)).replace(/</g, '');
   const nidCheck = TO_DIGIT[l2[42]] || l2[42];
   const nidNumber = /^\d{10,14}$/.test(nidRaw) ? nidRaw : '';
@@ -112,12 +112,12 @@ export function parseMRZ(text) {
   return result;
 }
 
-/** Line 1 (P<BGDSURNAME<<GIVEN<NAMES<<<<) theke "GIVEN NAMES SURNAME" */
+/** Line 1 (P<BGDSURNAME<<GIVEN<NAMES<<<<) -> "GIVEN NAMES SURNAME" */
 function parseName(l1) {
   if (!l1) return '';
-  let body = l1.slice(l1.indexOf('P') + 5); // "P<BGD" er por theke naam
-  // Sheshe filler '<<<<' thake; OCR majhe majhe '<' ke K/L pore. '<' diye shuru hoya
-  // sheshe-r je ongsho shudhu <,K,L diye toiri, seta filler — kete fela.
+  let body = l1.slice(l1.indexOf('P') + 5); // the name starts after "P<BGD"
+  // The end is '<<<<' filler; OCR sometimes reads '<' as K/L. The trailing part that starts with '<'
+  // and is made only of <,K,L is filler — cut it off.
   const tail = body.match(/<[<KL]*$/);
   if (tail) body = body.slice(0, tail.index);
   const fillerAt = body.search(/<{3,}/);
@@ -150,7 +150,7 @@ async function toCanvas(file, { cropBottom = 0, rotate = 0 } = {}) {
 }
 
 /**
- * Passport chobi scan kore { name, passportNumber, ... } return kore, na pele null.
+ * Scans a passport image and returns { name, passportNumber, ... }, or null.
  * onProgress(0..100, message)
  */
 export async function scanPassport(file, onProgress = () => {}) {
@@ -198,13 +198,13 @@ export async function scanPassport(file, onProgress = () => {}) {
 
 /* ---------------- Personal data page (baba, ma, address, emergency contact) ---------------- */
 
-/** File/Blob -> gray image (imageOps), choura <= 2400px, rotate degree e ghurano */
+/** File/Blob -> gray image (imageOps), width <= 2400px, rotated by rotate degrees */
 async function toGrayImage(file, rotate = 0) {
   const { toGray, resizeCubic } = await import('./imageOps.js');
   const bmp = await createImageBitmap(file);
-  // Choto screenshot (~500px) o 2400px e boro kori, na hole OCR lekha pore na
+  // Small screenshots (~500px) are scaled up to 2400px too, otherwise OCR cannot read the text
   const scale = Math.min(2400 / bmp.width, 5);
-  // Boro korte hole canvas na, bicubic (resizeCubic) — canvas er boro kora lekha jhapsa kore
+  // Upscale with bicubic (resizeCubic), not canvas — canvas upscaling blurs the text
   const up = scale > 1.2;
   const draw = up ? 1 : scale;
   const w = Math.round(bmp.width * draw);
@@ -235,11 +235,11 @@ async function grayToCanvas(img) {
   return c;
 }
 
-/** MRZ er prothom line (P<BGDSURNAME<<GIVEN<NAMES<<<) MRZ model e pore naam ber kore, na pele '' */
+/** Reads the first MRZ line (P<BGDSURNAME<<GIVEN<NAMES<<<) with the MRZ model to get the name, or '' */
 async function readMrzName(gray, lines) {
   const [{ createWorker, PSM }, { crop, pad, normalize, threshold }] = await Promise.all([import('tesseract.js'), import('./imageOps.js')]);
   const line2Re = /^[A-Z0-9<]{9}[0-9OQDILZSGB][A-Z<]{3}[0-9OQDILZSGB]{6}/;
-  // Line 2 er sheshe "<" filler thake; noise line kakotaliyo bhabe pattern e mile jete pare
+  // Line 2 ends in "<" filler; a noise line may match the pattern by chance
   const j = lines.findLastIndex((l) => line2Re.test(clean(l.text)) && clean(l.text).includes("<<"));
   if (j < 0) return '';
   const boxOf = (l) => ({
@@ -250,10 +250,10 @@ async function readMrzName(gray, lines) {
   });
   const b2 = boxOf(lines[j]);
   const h = b2.y1 - b2.y0;
-  // Line ta khara (ghurano chobi te pora) hole ei maap kaj kore na
+  // This measure does not work when the line is vertical (read from a rotated image)
   if (h * 3 > b2.x1 - b2.x0) return '';
-  // Line 1 thik line 2 er upore, ek-i choura (MRZ er line er faka line er height er ~0.7 gun).
-  // Line 1 er nijer ghor noise e boro hoy, tai line 2 theke mapi; duita line eksathe MRZ model e pori.
+  // Line 1 is right above line 2, the same width (the gap between MRZ lines is ~0.7 of the line height).
+  // Line 1's own box gets enlarged by noise, so measure from line 2; read both lines together with the MRZ model.
   const area = crop(gray, b2.x0 - h * 0.6, b2.y0 - h * 2.3, b2.x1 + h * 0.6, b2.y1 + h * 0.5);
   if (area.width < 20 || area.height < 8) return '';
 
@@ -272,11 +272,11 @@ async function readMrzName(gray, lines) {
 }
 
 /**
- * Passport er chobi English OCR e pore duita jinish dey:
- *   personal: "PERSONAL DATA AND EMERGENCY CONTACT" page theke
- *             { name, fatherName, motherName, address, kinName, kinRelationship, kinAddress, kinPhone }, na pele null
- *   mrz:      ek-i lekhay nicher MRZ 2 line thakle parseMRZ() er fol (passport no, naam, jonmo tarikh, gender), na pele null
- * English OCR model (public/tessdata/eng.traineddata.gz, ~3MB) prothom bar ashe, tarpor browser e cache thake.
+ * Reads a passport image with English OCR and returns two things:
+ *   personal: from the "PERSONAL DATA AND EMERGENCY CONTACT" page
+ *             { name, fatherName, motherName, address, kinName, kinRelationship, kinAddress, kinPhone }, or null
+ *   mrz:      if the same text has the 2 MRZ lines, the parseMRZ() result (passport no, name, date of birth, gender), or null
+ * The English OCR model (public/tessdata/eng.traineddata.gz, ~3MB) loads the first time, then stays cached in the browser.
  */
 export async function scanPassportDetails(file, onProgress = () => {}) {
   if (!file?.type?.startsWith('image/')) return { personal: null, mrz: null };
@@ -297,7 +297,7 @@ export async function scanPassportDetails(file, onProgress = () => {}) {
     let raw = null;
     let gray = null;
     let mrz = null;
-    let mrzAt = null; // je chobi/line e MRZ pawa gelo (naam er line abar porar jonno)
+    let mrzAt = null; // the image/line where the MRZ was found (to read the name line again)
     const turns = [0, 180, 90, 270];
     for (let i = 0; i < turns.length; i++) {
       [base, span] = [i * 12, 12];
@@ -305,21 +305,21 @@ export async function scanPassportDetails(file, onProgress = () => {}) {
       onProgress(base, phase);
       gray = await toGrayImage(file, turns[i]);
       await worker.setParameters({ tessedit_char_whitelist: '', tessedit_pageseg_mode: PSM.AUTO });
-      // Choto chobi (screenshot) boro korle lekha jhapsa hoy: threshold e muche jay, tai shoja gray pori
+      // Upscaled small images (screenshots) are blurry: a threshold erases the text, so read plain gray
       const small = gray.scale > 3.5;
       const { data } = await worker.recognize(await grayToCanvas(small ? gray : threshold(gray, 120)), {}, { blocks: true, text: true });
       const lines = P.linesFromTesseract(data);
       const m = parseMRZ(data.text);
-      // English OCR "<" ke L/K/C pore: "MD AL KAMINLLLLLL" er moto naam bad (porer dhape MRZ model e pori)
+      // English OCR reads "<" as L/K/C: drop names like "MD AL KAMINLLLLLL" (the next step reads it with the MRZ model)
       if (m?.name && /(.)\1{2,}|[^A-Z ]/.test(m.name)) m.name = '';
       if (m?.passportNumberValid && (!mrz || !mrz.passportNumberValid)) [mrz, mrzAt] = [m, { gray, lines }];
       raw = P.findPersonalFields(lines);
       if (raw && Object.keys(raw).length >= 2) break;
       raw = null;
-      // MRZ shoja pora gele chobi ulta na — shudhu details page nei (photo page only)
+      // If the MRZ reads straight the image is not upside down — only the details page is taken (photo page only)
       if (mrz?.passportNumberValid) break;
     }
-    // English OCR MRZ er "<" ke "C"/"L" pore, tai naam (prothom line) ashe na: oi line ta MRZ model e abar pori
+    // English OCR reads MRZ "<" as "C"/"L", so the name (first line) is missing: read that line again with the MRZ model
     if (mrz && !mrz.name && mrzAt) {
       phase = 'Reading name';
       const name = await readMrzName(mrzAt.gray, mrzAt.lines).catch(() => '');
@@ -327,7 +327,7 @@ export async function scanPassportDetails(file, onProgress = () => {}) {
     }
     if (!raw) return { personal: null, mrz };
 
-    // Dorkari field na pele, page ta onno bhabe (gray / threshold 120/150) abar pori, ar na-pawa field gulo jog kori
+    // If needed fields are missing, read the page again another way (gray / threshold 120/150) and add the missing fields
     const KEYS = ['fatherName', 'motherName', 'address', 'kinName', 'kinRelationship', 'kinAddress', 'kinPhone'];
     const has = (r, k) => r?.[k]?.some((p) => p.text);
     const small = gray.scale > 3.5;
@@ -341,7 +341,7 @@ export async function scanPassportDetails(file, onProgress = () => {}) {
       for (const [k, parts] of Object.entries(more)) if (!has(raw, k) && parts.some((p) => p.text)) raw[k] = parts;
     }
 
-    // Prottek line abar porishkar kore pori
+    // Read each line again, cleaned
     span = 0;
     phase = 'Checking each line';
     await P.refineFields(
@@ -361,7 +361,7 @@ export async function scanPassportDetails(file, onProgress = () => {}) {
   }
 }
 
-/** PDF passport copy -> prottek page er PNG Blob (shorboccho maxPages ta) */
+/** PDF passport copy -> a PNG Blob per page (at most maxPages) */
 export async function pdfToImages(file, maxPages = 4) {
   const pdfjs = await import('pdfjs-dist');
   pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();

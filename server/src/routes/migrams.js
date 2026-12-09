@@ -28,7 +28,7 @@ const LABELS = {
 
 const label = (f) => `${f.name} (${f.passportNumber})`;
 
-/** Body theke shudhu form er field gulo, CAPITAL e */
+/** Only the form fields from the body, in CAPITALS */
 function pick(body = {}) {
   const out = {};
   for (const k of FWI_FIELDS) {
@@ -85,8 +85,8 @@ router.get(
   })
 );
 
-// Passport er chobi AI (Gemini) diye pora. { images: [{ mimeType, data: base64 }] } (max 4)
-// Key na thakle 503 + code NO_AI: client tokhon browser er OCR chalay.
+// Read passport images with AI (Gemini). { images: [{ mimeType, data: base64 }] } (max 4)
+// Without a key: 503 + code NO_AI, and the client runs the browser OCR.
 router.post(
   '/scan',
   asyncHandler(async (req, res) => {

@@ -7,25 +7,25 @@ const MAX = 8;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 /**
- * Chobi dekhar jonno: zoom (button / mouse wheel / pinch / double click), tene sorano (drag),
- * 90° kore ghorano, ar puro screen. Prottek page er ghurano alada mone rakhe.
- *   urls      : page er chobi (object URL)
- *   onRescan  : (rotations[]) => void — ghurano obosthay abar scan (deya thakle button dekhay)
- *   busy      : scan cholche (rescan button bondho)
+ * Image viewer: zoom (buttons / mouse wheel / pinch / double click), pan (drag),
+ * rotate by 90°, and full screen. Remembers the rotation of each page separately.
+ *   urls      : page images (object URLs)
+ *   onRescan  : (rotations[]) => void — scan again as rotated (shows a button when given)
+ *   busy      : scan running (rescan button disabled)
  */
 export default function ImageViewer({ urls, onRescan, busy = false }) {
   const [page, setPage] = useState(0);
   const [rots, setRots] = useState(() => urls.map(() => 0));
   const [view, setView] = useState({ z: 1, x: 0, y: 0 });
   const [full, setFull] = useState(false);
-  const [moving, setMoving] = useState(false); // tene sorano cholche: animation bondho
+  const [moving, setMoving] = useState(false); // dragging: no animation
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [nat, setNat] = useState({ w: 0, h: 0 });
   const boxRef = useRef(null);
   const pointers = useRef(new Map());
   const pinch = useRef(null);
 
-  // Notun chobi ashle shob shuru theke
+  // New images: start over
   useEffect(() => {
     setPage(0);
     setRots(urls.map(() => 0));
@@ -35,7 +35,7 @@ export default function ImageViewer({ urls, onRescan, busy = false }) {
   const rot = rots[page] || 0;
   const reset = () => setView({ z: 1, x: 0, y: 0 });
 
-  // Box er maap (screen bodlale / puro screen e)
+  // Box size (on resize / full screen)
   useLayoutEffect(() => {
     const el = boxRef.current;
     if (!el) return;
@@ -44,11 +44,11 @@ export default function ImageViewer({ urls, onRescan, busy = false }) {
     return () => ro.disconnect();
   }, [full]);
 
-  // Chobi box e purota dhore (ghurano obosthay o)
+  // Fit the image in the box (also when rotated)
   const side = rot % 180 !== 0;
   const fit = nat.w && box.w ? Math.min(box.w / (side ? nat.h : nat.w), box.h / (side ? nat.w : nat.h)) : 0;
 
-  /** Ek bindu (box er majhkhan theke px) ke sthir rekhe zoom */
+  /** Zoom keeping one point (px from the box centre) in place */
   const zoomAt = useCallback((nz, px = 0, py = 0) => {
     setView((v) => {
       const z = clamp(nz, MIN, MAX);
@@ -63,7 +63,7 @@ export default function ImageViewer({ urls, onRescan, busy = false }) {
     return [e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2];
   };
 
-  // Mouse wheel e zoom (page scroll na kore) — passive na hole preventDefault kaj kore
+  // Mouse wheel zooms (without scrolling the page) — needs a non-passive listener for preventDefault
   useEffect(() => {
     const el = boxRef.current;
     if (!el) return;
@@ -81,7 +81,7 @@ export default function ImageViewer({ urls, onRescan, busy = false }) {
     return () => el.removeEventListener('wheel', onWheel);
   }, [full, urls]);
 
-  // Puro screen theke Esc diye ber
+  // Esc leaves full screen
   useEffect(() => {
     if (!full) return;
     const onKey = (e) => e.key === 'Escape' && setFull(false);
@@ -215,7 +215,7 @@ export default function ImageViewer({ urls, onRescan, busy = false }) {
         </div>
       </div>
 
-      {/* Ghurano obosthay abar scan */}
+      {/* Scan again as rotated */}
       {onRescan && rotated && (
         <button
           type="button"
@@ -232,11 +232,11 @@ export default function ImageViewer({ urls, onRescan, busy = false }) {
       {!full && <p className="mt-2 text-center text-[11px] text-base-content/45">Scroll or pinch to zoom · drag to move · double click to zoom</p>}
     </div>
   );
-  // Puro screen: body te (kono card er overflow / transform er bhitore atke na thake)
+  // Full screen: portal to body (so no card overflow / transform clips it)
   return full ? createPortal(content, document.body) : content;
 }
 
-/** Chobi (Blob) ke deg (90/180/270) ghuriye notun PNG Blob */
+/** Rotate an image (Blob) by deg (90/180/270) into a new PNG Blob */
 export async function rotateImage(blob, deg) {
   if (!deg) return blob;
   const bmp = await createImageBitmap(blob);

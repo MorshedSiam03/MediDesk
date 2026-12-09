@@ -16,7 +16,7 @@ export default function Migrams() {
   const [data, setData] = useState(null);
   const [busyId, setBusyId] = useState('');
 
-  // Type kora thamle 300ms por khuji
+  // Search 300ms after typing stops
   useEffect(() => {
     const t = setTimeout(() => {
       setSearch(q.trim());

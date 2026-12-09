@@ -1,8 +1,8 @@
-// Passport er chobi Google Gemini (vision) diye pora: MiGRAMS form er sob field.
-// GEMINI_API_KEY na thakle kaj kore na (client tokhon browser er Tesseract OCR chalay).
-// Free key: https://aistudio.google.com/apikey  (free tier e Google data product unnoyone babohar korte pare)
+// Read passport images with Google Gemini (vision): all MiGRAMS form fields.
+// Does nothing without GEMINI_API_KEY (the client then runs the browser Tesseract OCR).
+// Free key: https://aistudio.google.com/apikey  (on the free tier Google may use the data to improve its products)
 
-// Lite: free tier e 1-2 second e uttor dey; "gemini-flash-latest" free tier e 1-2+ minute lagto (queue)
+// Lite: answers in 1-2 seconds on the free tier; "gemini-flash-latest" took 1-2+ minutes there (queue)
 const MODEL = () => process.env.GEMINI_MODEL || 'gemini-flash-lite-latest';
 export const geminiEnabled = () => Boolean(process.env.GEMINI_API_KEY);
 
@@ -31,7 +31,7 @@ ${Object.entries(FIELDS)
   .map(([k, v]) => `- ${k}: ${v}`)
   .join('\n')}`;
 
-/* ---- MRZ check digits: passport number ar jonmo tarikh milie dekhi ---- */
+/* ---- MRZ check digits: verify the passport number and date of birth ---- */
 const val = (c) => (c >= '0' && c <= '9' ? c.charCodeAt(0) - 48 : c >= 'A' && c <= 'Z' ? c.charCodeAt(0) - 55 : 0);
 const checkDigit = (s) => String([...s].reduce((n, c, i) => n + val(c) * [7, 3, 1][i % 3], 0) % 10);
 
@@ -53,7 +53,7 @@ function fromMrz(line2) {
 
 const up = (s) => String(s || '').replace(/\s+/g, ' ').trim().toUpperCase();
 
-/** Gemini er uttor -> MiGRAMS form er field (shudhu je gulo pawa gelo) */
+/** Gemini answer -> MiGRAMS form fields (only those found) */
 function toForm(r) {
   const mrz = fromMrz(r.mrzLine2);
   const out = {};
@@ -62,17 +62,17 @@ function toForm(r) {
     if (t) out[k] = t;
   };
   set('name', r.name);
-  // MRZ er check digit mile gele setai thik (AI er pora number er cheye nirbhorjoggo)
+  // When the MRZ check digit matches, that value is right (more reliable than the AI's reading)
   set('passportNumber', mrz.passportNumber || String(r.passportNumber || '').replace(/\s/g, ''));
   const dob = mrz.dateOfBirth || (/^\d{2}\/\d{2}\/\d{4}$/.test(up(r.dateOfBirth)) ? up(r.dateOfBirth) : '');
   set('dateOfBirth', dob);
   set('gender', { M: 'MALE', F: 'FEMALE' }[mrz.sex || up(r.sex).slice(0, 1)]);
   set('fatherName', r.fatherName);
   set('address', r.permanentAddress);
-  // Worker er nijer phone passport e thake na; office er form e emergency contact er number boshe
+  // The worker's own phone is not in the passport; the office form uses the emergency contact's number
   set('phone', r.emergencyPhone);
 
-  // Next of kin = Emergency Contact; na thakle ma
+  // Next of kin = Emergency Contact; otherwise the mother
   let kinName = up(r.emergencyName);
   let rel = up(r.emergencyRelationship);
   if (rel === 'FATHER' && !kinName) kinName = up(r.fatherName);
@@ -89,7 +89,7 @@ function toForm(r) {
 
 /**
  * images: [{ mimeType: 'image/jpeg', data: <base64> }, ...]
- * -> { form, verified }   (error hole throw: err.status 429 = limit shesh)
+ * -> { form, verified }   (throws on error: err.status 429 = limit reached)
  */
 export async function readPassportWithGemini(images) {
   const schema = { type: 'OBJECT', properties: Object.fromEntries(Object.keys(FIELDS).map((k) => [k, { type: 'STRING' }])) };
