@@ -1,0 +1,143 @@
+@import "tailwindcss";
+@plugin "daisyui" {
+  themes: medidesk --default, medidesk-dark;
+}
+
+@plugin "daisyui/theme" {
+  name: "medidesk";
+  default: true;
+  color-scheme: light;
+  --color-base-100: #ffffff;
+  --color-base-200: #f2f7f9;
+  --color-base-300: #dde8ec;
+  --color-base-content: #0f2530;
+  --color-primary: #0b7a99;
+  --color-primary-content: #ffffff;
+  --color-secondary: #0e3f52;
+  --color-secondary-content: #ffffff;
+  --color-accent: #2dd4bf;
+  --color-accent-content: #042f2a;
+  --color-neutral: #1b2d36;
+  --color-neutral-content: #eef6f8;
+  --color-info: #2b7fd4;
+  --color-info-content: #ffffff;
+  --color-success: #16a36a;
+  --color-success-content: #ffffff;
+  --color-warning: #e09b12;
+  --color-warning-content: #231600;
+  --color-error: #d64545;
+  --color-error-content: #ffffff;
+  --radius-selector: 0.5rem;
+  --radius-field: 0.6rem;
+  --radius-box: 1rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 1;
+  --noise: 0;
+}
+
+@plugin "daisyui/theme" {
+  name: "medidesk-dark";
+  color-scheme: dark;
+  --color-base-100: #12202a;
+  --color-base-200: #0c1820;
+  --color-base-300: #24394a;
+  --color-base-content: #e1edf2;
+  --color-primary: #22b5d6;
+  --color-primary-content: #03202a;
+  --color-secondary: #0b2a38;
+  --color-secondary-content: #e6f2f6;
+  --color-accent: #2dd4bf;
+  --color-accent-content: #042f2a;
+  --color-neutral: #23394a;
+  --color-neutral-content: #eef6f8;
+  --color-info: #4d9be6;
+  --color-info-content: #06192b;
+  --color-success: #2fbf80;
+  --color-success-content: #04170b;
+  --color-warning: #eaa82a;
+  --color-warning-content: #231600;
+  --color-error: #e86060;
+  --color-error-content: #1f0505;
+  --radius-selector: 0.5rem;
+  --radius-field: 0.6rem;
+  --radius-box: 1rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 1;
+  --noise: 0;
+}
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", "Hind Siliguri", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans", "Hind Siliguri", ui-sans-serif, system-ui, sans-serif;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  @apply bg-base-200 text-base-content antialiased;
+}
+
+/* Big banner at the top of a page */
+.hero-surface {
+  background:
+    radial-gradient(90% 120% at 100% 0%, rgb(45 212 191 / 0.18), transparent 55%),
+    radial-gradient(70% 90% at 0% 100%, rgb(34 181 214 / 0.35), transparent 60%),
+    linear-gradient(135deg, #0e5a73 0%, #0b4459 55%, #072f3f 100%);
+}
+[data-theme="medidesk-dark"] .hero-surface {
+  background:
+    radial-gradient(90% 120% at 100% 0%, rgb(45 212 191 / 0.08), transparent 55%),
+    radial-gradient(70% 90% at 0% 100%, rgb(34 181 214 / 0.18), transparent 60%),
+    linear-gradient(135deg, #0c3645 0%, #0a2a37 60%, #071d27 100%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+
+/* Sidebar */
+.sidebar-surface {
+  background: linear-gradient(180deg, #0b4459 0%, #072f3f 100%);
+}
+[data-theme="medidesk-dark"] .sidebar-surface {
+  background: linear-gradient(180deg, #0b2a37 0%, #071c25 100%);
+  box-shadow: inset -1px 0 0 rgb(255 255 255 / 0.05);
+}
+
+@keyframes hero-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes hero-drift {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(-40px, 24px) scale(1.15); }
+}
+@keyframes hero-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes top-progress {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}
+@keyframes pulse-line {
+  0% { stroke-dashoffset: 300; }
+  100% { stroke-dashoffset: 0; }
+}
+.hero-rise { animation: hero-rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.hero-drift { animation: hero-drift 14s ease-in-out infinite; }
+.hero-spin { animation: hero-spin 40s linear infinite; }
+.pulse-line {
+  stroke-dasharray: 300;
+  animation: pulse-line 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

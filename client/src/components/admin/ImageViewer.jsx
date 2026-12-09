@@ -1,0 +1,253 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { FaMagnifyingGlassPlus, FaMagnifyingGlassMinus, FaRotateLeft, FaRotateRight, FaExpand, FaCompress, FaArrowsRotate, FaWandMagicSparkles } from 'react-icons/fa6';
+
+const MIN = 1;
+const MAX = 8;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+/**
+ * Chobi dekhar jonno: zoom (button / mouse wheel / pinch / double click), tene sorano (drag),
+ * 90° kore ghorano, ar puro screen. Prottek page er ghurano alada mone rakhe.
+ *   urls      : page er chobi (object URL)
+ *   onRescan  : (rotations[]) => void — ghurano obosthay abar scan (deya thakle button dekhay)
+ *   busy      : scan cholche (rescan button bondho)
+ */
+export default function ImageViewer({ urls, onRescan, busy = false }) {
+  const [page, setPage] = useState(0);
+  const [rots, setRots] = useState(() => urls.map(() => 0));
+  const [view, setView] = useState({ z: 1, x: 0, y: 0 });
+  const [full, setFull] = useState(false);
+  const [moving, setMoving] = useState(false); // tene sorano cholche: animation bondho
+  const [box, setBox] = useState({ w: 0, h: 0 });
+  const [nat, setNat] = useState({ w: 0, h: 0 });
+  const boxRef = useRef(null);
+  const pointers = useRef(new Map());
+  const pinch = useRef(null);
+
+  // Notun chobi ashle shob shuru theke
+  useEffect(() => {
+    setPage(0);
+    setRots(urls.map(() => 0));
+    setView({ z: 1, x: 0, y: 0 });
+  }, [urls]);
+
+  const rot = rots[page] || 0;
+  const reset = () => setView({ z: 1, x: 0, y: 0 });
+
+  // Box er maap (screen bodlale / puro screen e)
+  useLayoutEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setBox({ w: e.contentRect.width, h: e.contentRect.height }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [full]);
+
+  // Chobi box e purota dhore (ghurano obosthay o)
+  const side = rot % 180 !== 0;
+  const fit = nat.w && box.w ? Math.min(box.w / (side ? nat.h : nat.w), box.h / (side ? nat.w : nat.h)) : 0;
+
+  /** Ek bindu (box er majhkhan theke px) ke sthir rekhe zoom */
+  const zoomAt = useCallback((nz, px = 0, py = 0) => {
+    setView((v) => {
+      const z = clamp(nz, MIN, MAX);
+      if (z === MIN) return { z, x: 0, y: 0 };
+      const k = z / v.z;
+      return { z, x: px - (px - v.x) * k, y: py - (py - v.y) * k };
+    });
+  }, []);
+
+  const center = (e) => {
+    const r = boxRef.current.getBoundingClientRect();
+    return [e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2];
+  };
+
+  // Mouse wheel e zoom (page scroll na kore) — passive na hole preventDefault kaj kore
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const onWheel = (e) => {
+      e.preventDefault();
+      const [px, py] = center(e);
+      setView((v) => {
+        const z = clamp(v.z * Math.exp(-e.deltaY * 0.0015), MIN, MAX);
+        if (z === MIN) return { z, x: 0, y: 0 };
+        const k = z / v.z;
+        return { z, x: px - (px - v.x) * k, y: py - (py - v.y) * k };
+      });
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [full, urls]);
+
+  // Puro screen theke Esc diye ber
+  useEffect(() => {
+    if (!full) return;
+    const onKey = (e) => e.key === 'Escape' && setFull(false);
+    window.addEventListener('keydown', onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [full]);
+
+  const onPointerDown = (e) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setMoving(true);
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.current.size === 2) {
+      const [a, b] = [...pointers.current.values()];
+      pinch.current = { d: Math.hypot(a.x - b.x, a.y - b.y), z: view.z };
+    }
+  };
+  const onPointerMove = (e) => {
+    const prev = pointers.current.get(e.pointerId);
+    if (!prev) return;
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.current.size === 2 && pinch.current) {
+      // Dui angul: pinch zoom
+      const [a, b] = [...pointers.current.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      const r = boxRef.current.getBoundingClientRect();
+      zoomAt(pinch.current.z * (d / pinch.current.d), (a.x + b.x) / 2 - r.left - r.width / 2, (a.y + b.y) / 2 - r.top - r.height / 2);
+    } else if (view.z > 1) {
+      // Ek angul / mouse: tene sorano
+      setView((v) => ({ ...v, x: v.x + e.clientX - prev.x, y: v.y + e.clientY - prev.y }));
+    }
+  };
+  const onPointerUp = (e) => {
+    pointers.current.delete(e.pointerId);
+    if (pointers.current.size < 2) pinch.current = null;
+    if (!pointers.current.size) setMoving(false);
+  };
+
+  const turn = (d) => {
+    setRots((r) => r.map((v, i) => (i === page ? (v + d + 360) % 360 : v)));
+    reset();
+  };
+  const go = (i) => {
+    setPage(i);
+    reset();
+  };
+
+  if (!urls.length) return null;
+  const rotated = rots.some(Boolean);
+  const btn = 'btn btn-sm btn-square btn-ghost text-white hover:bg-white/15';
+
+  const content = (
+    <div className={full ? 'fixed inset-0 z-[70] flex flex-col bg-black/95 p-3 sm:p-5' : 'relative'}>
+      <div
+        ref={boxRef}
+        className={`relative touch-none select-none overflow-hidden bg-[repeating-conic-gradient(rgb(0_0_0/0.04)_0_25%,transparent_0_50%)] bg-[length:16px_16px] ${
+          full ? 'flex-1 rounded-2xl' : 'h-72 rounded-2xl border border-base-300 lg:h-80'
+        } ${view.z > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in'}`}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onDoubleClick={(e) => {
+          const [px, py] = center(e);
+          if (view.z > 1) reset();
+          else zoomAt(2.5, px, py);
+        }}
+      >
+        <img
+          src={urls[page]}
+          alt={`Passport page ${page + 1}`}
+          draggable={false}
+          onLoad={(e) => setNat({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
+          className={`pointer-events-none absolute left-1/2 top-1/2 max-w-none ${moving ? "" : "transition-transform duration-150 ease-out"}`}
+          style={{
+            width: nat.w * fit || undefined,
+            height: nat.h * fit || undefined,
+            transform: `translate(-50%, -50%) translate(${view.x}px, ${view.y}px) rotate(${rot}deg) scale(${view.z})`,
+          }}
+        />
+
+        {/* Upore: page bechhe neya */}
+        {urls.length > 1 && (
+          <div className="absolute left-2 top-2 flex gap-1 rounded-full bg-black/55 p-1 backdrop-blur" onPointerDown={(e) => e.stopPropagation()}>
+            {urls.map((_, i) => (
+              <button
+                key={i}
+                type="button"
+                onClick={() => go(i)}
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${i === page ? 'bg-white text-black' : 'text-white/80 hover:bg-white/15'}`}
+              >
+                Page {i + 1}
+              </button>
+            ))}
+          </div>
+        )}
+        {view.z > 1 && (
+          <span className="absolute right-2 top-2 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-semibold text-white backdrop-blur">{Math.round(view.z * 100)}%</span>
+        )}
+
+        {/* Niche: zoom / ghurano / puro screen */}
+        <div
+          className="absolute bottom-2 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-full bg-black/60 p-1 shadow-lg backdrop-blur"
+          onPointerDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+        >
+          <button type="button" className={btn} title="Zoom out" onClick={() => zoomAt(view.z / 1.5)} disabled={view.z <= MIN}>
+            <FaMagnifyingGlassMinus />
+          </button>
+          <button type="button" className={btn} title="Zoom in" onClick={() => zoomAt(view.z * 1.5)} disabled={view.z >= MAX}>
+            <FaMagnifyingGlassPlus />
+          </button>
+          <span className="mx-0.5 h-5 w-px bg-white/20" />
+          <button type="button" className={btn} title="Rotate left" onClick={() => turn(-90)}>
+            <FaRotateLeft />
+          </button>
+          <button type="button" className={btn} title="Rotate right" onClick={() => turn(90)}>
+            <FaRotateRight />
+          </button>
+          <span className="mx-0.5 h-5 w-px bg-white/20" />
+          <button type="button" className={btn} title="Reset" onClick={reset} disabled={view.z === 1 && !view.x && !view.y}>
+            <FaArrowsRotate />
+          </button>
+          <button type="button" className={btn} title={full ? 'Close (Esc)' : 'Full screen'} onClick={() => setFull((v) => !v)}>
+            {full ? <FaCompress /> : <FaExpand />}
+          </button>
+        </div>
+      </div>
+
+      {/* Ghurano obosthay abar scan */}
+      {onRescan && rotated && (
+        <button
+          type="button"
+          className={`btn btn-primary btn-sm mt-2 w-full ${full ? 'mx-auto max-w-sm' : ''}`}
+          disabled={busy}
+          onClick={() => {
+            setFull(false);
+            onRescan(rots);
+          }}
+        >
+          <FaWandMagicSparkles /> Ghurano chobi diye abar scan korun
+        </button>
+      )}
+      {!full && <p className="mt-2 text-center text-[11px] text-base-content/45">Scroll / pinch = zoom · tene sorano · double click = zoom</p>}
+    </div>
+  );
+  // Puro screen: body te (kono card er overflow / transform er bhitore atke na thake)
+  return full ? createPortal(content, document.body) : content;
+}
+
+/** Chobi (Blob) ke deg (90/180/270) ghuriye notun PNG Blob */
+export async function rotateImage(blob, deg) {
+  if (!deg) return blob;
+  const bmp = await createImageBitmap(blob);
+  const side = deg % 180 !== 0;
+  const c = document.createElement('canvas');
+  c.width = side ? bmp.height : bmp.width;
+  c.height = side ? bmp.width : bmp.height;
+  const ctx = c.getContext('2d');
+  ctx.translate(c.width / 2, c.height / 2);
+  ctx.rotate((deg * Math.PI) / 180);
+  ctx.drawImage(bmp, -bmp.width / 2, -bmp.height / 2);
+  bmp.close?.();
+  return new Promise((res) => c.toBlob((b) => res(b), 'image/png'));
+}

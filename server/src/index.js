@@ -1,0 +1,74 @@
+import 'dotenv/config';
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import morgan from 'morgan';
+import compression from 'compression';
+import rateLimit from 'express-rate-limit';
+import { connectDB } from './config/db.js';
+import { notFound, errorHandler } from './middleware/error.js';
+import authRoutes from './routes/auth.js';
+import userRoutes from './routes/users.js';
+import dashboardRoutes from './routes/dashboard.js';
+import activityRoutes from './routes/activity.js';
+import migramsRoutes from './routes/migrams.js';
+
+for (const key of ['MONGODB_URI', 'JWT_SECRET']) {
+  if (!process.env[key]) {
+    console.error(`Missing env var: ${key}`);
+    process.exit(1);
+  }
+}
+
+const app = express();
+app.set('trust proxy', 1); // behind Nginx on the VPS
+
+const allowedOrigins = (process.env.CLIENT_URL || '').split(',').map((s) => s.trim()).filter(Boolean);
+
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+app.use(
+  cors({
+    origin: (origin, cb) => {
+      if (!origin || allowedOrigins.includes(origin)) return cb(null, true);
+      const err = new Error('Not allowed by CORS');
+      err.status = 403;
+      cb(err);
+    },
+  })
+);
+// gzip JSON / text: smaller responses on slow mobile data
+app.use(compression({ threshold: 1024 }));
+app.use('/api/migrams/scan', express.json({ limit: '12mb' })); // passport images (base64)
+app.use(express.json({ limit: '1mb' }));
+if (process.env.NODE_ENV !== 'test') app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
+
+app.get('/api/health', (_req, res) => res.json({ ok: true, app: 'medidesk' }));
+
+// Whole API: stops scripts that flood the server. Generous, because the office shares one IP.
+app.use(
+  '/api',
+  rateLimit({
+    windowMs: 5 * 60 * 1000,
+    limit: 2000,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: 'Too many requests. Please wait a few minutes.' },
+  })
+);
+app.use('/api/auth', authRoutes);
+app.use('/api/users', userRoutes);
+app.use('/api/dashboard', dashboardRoutes);
+app.use('/api/activity', activityRoutes);
+app.use('/api/migrams', migramsRoutes);
+
+app.use(notFound);
+app.use(errorHandler);
+
+const PORT = process.env.PORT || 5002;
+const HOST = process.env.HOST || undefined; // VPS: 127.0.0.1 so only Nginx can reach it
+connectDB(process.env.MONGODB_URI)
+  .then(() => app.listen(PORT, HOST, () => console.log(`MediDesk API running on port ${PORT}`)))
+  .catch((err) => {
+    console.error('MongoDB connection failed:', err.message);
+    process.exit(1);
+  });

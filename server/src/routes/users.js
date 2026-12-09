@@ -1,0 +1,94 @@
+import { Router } from 'express';
+import mongoose from 'mongoose';
+import User, { ROLES } from '../models/User.js';
+import { protect, adminOnly } from '../middleware/auth.js';
+import { asyncHandler, HttpError } from '../utils/helpers.js';
+import { checkPassword } from '../utils/password.js';
+import { logActivity } from '../utils/activity.js';
+
+const router = Router();
+router.use(protect, adminOnly);
+
+const out = (u) => ({ _id: u._id, name: u.name, email: u.email, role: u.role, active: u.active, createdAt: u.createdAt });
+
+router.get(
+  '/',
+  asyncHandler(async (_req, res) => {
+    const users = await User.find().sort({ createdAt: 1 }).lean();
+    res.json({ users: users.map(out) });
+  })
+);
+
+router.post(
+  '/',
+  asyncHandler(async (req, res) => {
+    const name = String(req.body.name || '').trim();
+    const email = String(req.body.email || '').toLowerCase().trim();
+    const role = ROLES.includes(req.body.role) ? req.body.role : 'staff';
+    const password = String(req.body.password || '');
+    if (!name || !email) throw new HttpError(400, 'Name and email are required');
+    if (!/^\S+@\S+\.\S+$/.test(email)) throw new HttpError(400, 'Email looks wrong');
+    checkPassword(password, { email, name });
+    const user = await User.create({ name, email, role, password });
+    logActivity(req, 'user.create', { type: 'user', id: user._id, label: email }, `Role: ${role}`);
+    res.status(201).json({ user: out(user) });
+  })
+);
+
+async function findOther(req) {
+  if (!mongoose.isValidObjectId(req.params.id)) throw new HttpError(400, 'Invalid user');
+  const user = await User.findById(req.params.id);
+  if (!user) throw new HttpError(404, 'User not found');
+  return user;
+}
+
+/** At least one active admin must always remain */
+async function keepAnAdmin(user, nextRole, nextActive) {
+  if (user.role !== 'admin' || (nextRole === 'admin' && nextActive)) return;
+  const others = await User.countDocuments({ _id: { $ne: user._id }, role: 'admin', active: true });
+  if (!others) throw new HttpError(400, 'There must be at least one active admin');
+}
+
+// Change name / role / active, or set a new password
+router.put(
+  '/:id',
+  asyncHandler(async (req, res) => {
+    const user = await findOther(req);
+    const role = ROLES.includes(req.body.role) ? req.body.role : user.role;
+    const active = req.body.active === undefined ? user.active : Boolean(req.body.active);
+    await keepAnAdmin(user, role, active);
+    const changes = [];
+    if (req.body.name !== undefined) {
+      const name = String(req.body.name).trim();
+      if (!name) throw new HttpError(400, 'Name is required');
+      if (name !== user.name) changes.push(`Name: ${user.name} → ${name}`);
+      user.name = name;
+    }
+    if (role !== user.role) changes.push(`Role: ${user.role} → ${role}`);
+    if (active !== user.active) changes.push(active ? 'Turned on' : 'Turned off');
+    user.role = role;
+    user.active = active;
+    if (req.body.password) {
+      checkPassword(String(req.body.password), user);
+      user.password = String(req.body.password);
+      changes.push('New password set');
+    }
+    await user.save();
+    if (changes.length) logActivity(req, 'user.update', { type: 'user', id: user._id, label: user.email }, changes.join(' · '));
+    res.json({ user: out(user) });
+  })
+);
+
+router.delete(
+  '/:id',
+  asyncHandler(async (req, res) => {
+    const user = await findOther(req);
+    if (String(user._id) === String(req.user._id)) throw new HttpError(400, 'You cannot delete yourself');
+    await keepAnAdmin(user, 'staff', false);
+    await user.deleteOne();
+    logActivity(req, 'user.delete', { type: 'user', id: user._id, label: user.email });
+    res.json({ message: 'Deleted' });
+  })
+);
+
+export default router;
