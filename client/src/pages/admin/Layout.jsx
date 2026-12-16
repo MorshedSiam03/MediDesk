@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { FaGauge, FaPassport, FaPlus, FaUsers, FaClockRotateLeft, FaUser, FaRightFromBracket, FaMoon, FaSun, FaBars, FaXmark } from 'react-icons/fa6';
+import { FaGauge, FaPassport, FaPlus, FaUsers, FaClockRotateLeft, FaUser, FaRightFromBracket, FaMoon, FaSun, FaBars, FaXmark, FaNotesMedical } from 'react-icons/fa6';
 import { useAuth } from '../../context/AuthContext';
 import { isAdmin, ROLE_LABEL } from '../../lib/roles';
 import Logo from '../../components/Logo';
@@ -8,6 +8,7 @@ import Logo from '../../components/Logo';
 const NAV = [
   { to: '/', label: 'Dashboard', icon: FaGauge, end: true },
   { to: '/migrams', label: 'MiGRAMS forms', icon: FaPassport },
+  { to: '/reports', label: 'Malaysia Report', icon: FaNotesMedical },
   { to: '/users', label: 'Users', icon: FaUsers, admin: true },
   { to: '/activity', label: 'Activity log', icon: FaClockRotateLeft, admin: true },
   { to: '/profile', label: 'My profile', icon: FaUser },

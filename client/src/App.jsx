@@ -9,6 +9,8 @@ import { DetailSkeleton } from './components/Skeleton';
 const Dashboard = lazy(() => import('./pages/admin/Dashboard'));
 const Migrams = lazy(() => import('./pages/admin/Migrams'));
 const MigramsForm = lazy(() => import('./pages/admin/MigramsForm'));
+const Reports = lazy(() => import('./pages/admin/Reports'));
+const ReportForm = lazy(() => import('./pages/admin/ReportForm'));
 const Users = lazy(() => import('./pages/admin/Users'));
 const Activity = lazy(() => import('./pages/admin/Activity'));
 const Profile = lazy(() => import('./pages/admin/Profile'));
@@ -53,6 +55,9 @@ export default function App() {
                 <Route path="migrams" element={<Migrams />} />
                 <Route path="migrams/new" element={<MigramsForm />} />
                 <Route path="migrams/:id" element={<MigramsForm />} />
+                <Route path="reports" element={<Reports />} />
+                <Route path="reports/new" element={<ReportForm />} />
+                <Route path="reports/:id" element={<ReportForm />} />
                 <Route path="profile" element={<Profile />} />
                 <Route path="users" element={<AdminOnly><Users /></AdminOnly>} />
                 <Route path="activity" element={<AdminOnly><Activity /></AdminOnly>} />

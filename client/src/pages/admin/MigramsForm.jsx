@@ -1,35 +1,30 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
   FaArrowLeft,
-  FaPassport,
   FaUser,
   FaUsers,
   FaFilePdf,
   FaEye,
   FaFloppyDisk,
   FaTrash,
-  FaWandMagicSparkles,
-  FaCircleCheck,
-  FaTriangleExclamation,
   FaBuilding,
   FaCopy,
-  FaCloudArrowUp,
-  FaRotateRight,
   FaPhone,
   FaIdCard,
   FaHashtag,
+  FaNotesMedical,
 } from 'react-icons/fa6';
 import api, { errMsg } from '../../lib/api';
-import { EMPTY_FORM, RELATIONSHIPS, formFromScan, aiScanPassport, downloadMigramsPdf, previewMigramsPdf, formatBdPhone, loadBdPhone, BD_PHONE_RE } from '../../lib/migrams';
+import { EMPTY_FORM, RELATIONSHIPS, downloadMigramsPdf, previewMigramsPdf, formatBdPhone, loadBdPhone, BD_PHONE_RE } from '../../lib/migrams';
 import { genderOfRelation } from '../../lib/passportPersonal';
 import { DetailSkeleton } from '../../components/Skeleton';
-import ImageViewer, { rotateImage } from '../../components/admin/ImageViewer';
+import PassportScanBox from '../../components/admin/PassportScanBox';
+import { Cap, F, Segmented, Card } from '../../components/admin/FormBits';
 import { useAuth } from '../../context/AuthContext';
 import { isSuper } from '../../lib/roles';
 
-const TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
 const DATE_RE = /^\d{2}\/\d{2}\/\d{4}$/;
 
 // Section A: as on the office PDF, fixed (display only)
@@ -44,95 +39,6 @@ const AGENCY = [
 const COUNTED = Object.keys(EMPTY_FORM).filter((k) => !['kinDobEnglish', 'kinDobLocal'].includes(k));
 const WORKER_KEYS = ['name', 'passportNumber', 'dateOfBirth', 'gender', 'address', 'phone', 'fatherName'];
 const KIN_KEYS = ['kinName', 'kinRelationship', 'kinPhone', 'kinGender', 'kinAddress'];
-
-/* ---------------- Small building blocks ---------------- */
-
-/** Input in CAPITALS (the form needs "BLOCK LETTERS"). auto = filled from the passport (needs checking) */
-function Cap({ value, onChange, className = '', auto = false, ...rest }) {
-  return (
-    <input
-      className={`input w-full uppercase transition-colors ${auto ? 'border-primary/40 bg-primary/5' : ''} ${className}`}
-      value={value}
-      onChange={(e) => onChange(e.target.value.toUpperCase())}
-      {...rest}
-    />
-  );
-}
-
-/** Label + input. With auto, a "from passport" chip next to the label */
-function F({ label, auto, hint, className = '', children }) {
-  return (
-    <label className={`flex flex-col gap-1.5 ${className}`}>
-      <span className="flex items-center gap-2 text-sm font-medium text-base-content/75">
-        {label}
-        {auto && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">
-            <FaWandMagicSparkles className="size-2.5" /> Passport
-          </span>
-        )}
-      </span>
-      {children}
-      {hint && <span className="text-xs text-base-content/50">{hint}</span>}
-    </label>
-  );
-}
-
-/** Side-by-side buttons (instead of a select): MALE / FEMALE, FATHER / MOTHER / SPOUSE */
-function Segmented({ options, value, onChange, auto }) {
-  return (
-    <div className={`grid gap-1 rounded-field border p-1 ${auto ? 'border-primary/40 bg-primary/5' : 'border-base-300 bg-base-200/60'}`} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
-      {options.map((o) => {
-        const on = value === o;
-        return (
-          <button
-            key={o}
-            type="button"
-            onClick={() => onChange(on ? '' : o)}
-            className={`h-8 rounded-[calc(var(--radius-field)-2px)] px-2 text-xs font-semibold tracking-wide transition-all ${
-              on ? 'bg-primary text-primary-content shadow-sm' : 'text-base-content/60 hover:bg-base-100 hover:text-base-content'
-            }`}
-            aria-pressed={on}
-          >
-            {o}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-/** One part of the form: letter badge (B, C), title, how many are filled */
-function Card({ letter, icon: Icon, title, sub, done, total, action, children }) {
-  const complete = total && done === total;
-  return (
-    <section className="rounded-3xl border border-base-300/80 bg-base-100 p-5 shadow-sm md:p-6">
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <span className="relative grid size-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-primary to-cyan-700 text-white shadow-md shadow-primary/20">
-            <Icon />
-            <span className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-base-100 text-[10px] font-bold text-primary ring-2 ring-base-100">
-              {letter}
-            </span>
-          </span>
-          <div>
-            <h2 className="font-display text-lg font-bold leading-tight">{title}</h2>
-            {sub && <p className="text-xs text-base-content/55 sm:text-sm">{sub}</p>}
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          {action}
-          {total > 0 && (
-            <span className={`badge badge-soft gap-1 font-semibold ${complete ? 'badge-success' : 'badge-ghost'}`}>
-              {complete && <FaCircleCheck className="size-3" />}
-              {done}/{total}
-            </span>
-          )}
-        </div>
-      </div>
-      {children}
-    </section>
-  );
-}
 
 /** Golakar progress (hero te) */
 function Ring({ value, total }) {
@@ -152,250 +58,6 @@ function Ring({ value, total }) {
         </div>
       </div>
     </div>
-  );
-}
-
-/* ---------------- Passport scan ---------------- */
-
-/** Scan a passport copy and fill the form */
-function PassportScanBox({ onFilled }) {
-  const inputRef = useRef(null);
-  const [state, setState] = useState({ status: 'idle', progress: 0, msg: '', found: [] });
-  const [drag, setDrag] = useState(false);
-  // Passport images (each page of a PDF): shown to compare with the form
-  const [previews, setPreviews] = useState([]);
-  useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
-  // Page images (to rotate and scan again)
-  const pagesRef = useRef([]);
-
-  const run = async (files) => {
-    setState({ status: 'scanning', progress: 1, msg: 'Starting...', found: [] });
-    try {
-      const { scanPassport, scanPassportDetails, pdfToImages } = await import('../../lib/passportScan');
-      // For a PDF, turn each page into an image
-      const images = [];
-      for (const f of files) {
-        if (f.type === 'application/pdf') {
-          setState((s) => ({ ...s, msg: 'Opening PDF...' }));
-          images.push(...(await pdfToImages(f)));
-        } else images.push(f);
-      }
-      if (!images.length) throw new Error('No page found in the file');
-      pagesRef.current = images;
-      setPreviews(images.map((img) => URL.createObjectURL(img)));
-
-      // 1) AI (Gemini on the server): most accurate. If not set up / it fails, the browser OCR below.
-      setState((s) => ({ ...s, progress: 10, msg: 'Reading with AI...', ai: true }));
-      try {
-        const { form: aiForm, verified } = await aiScanPassport(images);
-        const found = Object.keys(aiForm);
-        if (found.length >= 3) {
-          onFilled(aiForm);
-          setState({ status: 'done', progress: 100, msg: '', found, ai: true, verified });
-          toast.success('Filled from passport (AI) — please check every field');
-          return;
-        }
-      } catch (e) {
-        if (e.code === 'AI_LIMIT') toast('AI limit for today is used up — using the slower reader', { icon: 'ℹ️' });
-        else if (e.code !== 'NO_AI') toast(`AI could not read it (${e.message}) — using the slower reader`, { icon: 'ℹ️' });
-      }
-      setState((s) => ({ ...s, ai: false }));
-
-      let mrz = null;
-      let personal = null;
-      const count = (o) => Object.values(o || {}).filter(Boolean).length;
-      let steps = images.length;
-      let step = 0;
-      const progress = (p, msg) =>
-        setState((s) => ({ ...s, progress: Math.min(99, Math.round(((step + p / 100) / steps) * 100)), msg: msg || s.msg }));
-
-      // 1) English OCR: "Personal data and emergency contact" page (baba, ma, address, emergency contact)
-      //    and at the same time the MRZ lines at the bottom (passport no, name, date of birth, gender)
-      for (const img of images) {
-        const r = await scanPassportDetails(img, progress);
-        if (r.personal && count(r.personal) > count(personal)) personal = r.personal;
-        if (r.mrz?.passportNumberValid && !mrz) mrz = r.mrz;
-        step++;
-      }
-      // 2) No MRZ (or no name): again with the MRZ model (slower, but reads poor images too)
-      if (mrz && !mrz.name && !personal?.name) {
-        steps += images.length;
-        for (const img of images) {
-          const r = await scanPassport(img, (p, msg) => progress(p, msg && `Name: ${msg}`));
-          step++;
-          if (r?.name && (!r.passportNumberValid || r.passportNumber === mrz.passportNumber)) {
-            mrz = { ...mrz, name: r.name };
-            break;
-          }
-        }
-      }
-      if (!mrz) {
-        steps += images.length;
-        for (const img of images) {
-          const r = await scanPassport(img, (p, msg) => progress(p, msg && `Passport number: ${msg}`));
-          if (r && (r.passportNumber || r.name) && (!mrz || (r.passportNumberValid && !mrz.passportNumberValid))) mrz = r;
-          step++;
-          if (mrz?.passportNumberValid) break;
-        }
-      }
-
-      const filled = formFromScan(mrz, personal);
-      const found = Object.keys(filled);
-      if (!found.length) {
-        setState({ status: 'failed', progress: 100, msg: '', found });
-        toast.error('Could not read the passport — please type the details');
-        return;
-      }
-      onFilled(filled);
-      setState({ status: 'done', progress: 100, msg: '', found, partial: !personal || !mrz });
-      toast.success('Filled from passport — please check every field');
-    } catch (e) {
-      console.error(e);
-      setState({ status: 'failed', progress: 100, msg: '', found: [] });
-      toast.error('Scan failed (check your internet connection). Please type manually.');
-    }
-  };
-
-  const take = (list) => {
-    const files = [...(list || [])];
-    if (!files.length) return;
-    if (files.some((f) => !TYPES.includes(f.type))) return toast.error('Please use JPG, PNG, WEBP or PDF');
-    if (files.some((f) => f.size > 25 * 1024 * 1024)) return toast.error('Each file must be 25MB or smaller');
-    run(files.slice(0, 4));
-  };
-  const pick = (e) => {
-    const files = e.target.files;
-    take(files);
-    e.target.value = '';
-  };
-
-  const scanning = state.status === 'scanning';
-  const done = state.status === 'done';
-  const failed = state.status === 'failed';
-  const open = () => !scanning && inputRef.current?.click();
-
-  return (
-    <section className="overflow-hidden rounded-3xl border border-base-300/80 bg-base-100 shadow-sm">
-      <div className="flex items-center justify-between gap-3 border-b border-base-200 px-5 py-4">
-        <div className="flex items-center gap-3">
-          <span className="grid size-10 place-items-center rounded-2xl bg-primary/10 text-primary">
-            <FaPassport />
-          </span>
-          <div>
-            <h2 className="font-display font-bold leading-tight">Passport copy</h2>
-            <p className="text-xs text-base-content/55">Scan it to fill the form</p>
-          </div>
-        </div>
-        <span className="badge badge-soft badge-primary gap-1 text-[10px] font-semibold uppercase tracking-wide">
-          <FaWandMagicSparkles className="size-2.5" /> AI
-        </span>
-      </div>
-
-      <div className="p-5">
-        {/* Drop zone */}
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={open}
-          onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open())}
-          onDragOver={(e) => {
-            e.preventDefault();
-            if (!scanning) setDrag(true);
-          }}
-          onDragLeave={() => setDrag(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setDrag(false);
-            if (!scanning) take(e.dataTransfer.files);
-          }}
-          className={`group relative grid cursor-pointer place-items-center overflow-hidden rounded-2xl border-2 border-dashed px-4 text-center transition-all ${done && !scanning && !drag ? 'py-2' : 'py-8'} ${
-            drag ? 'scale-[1.01] border-primary bg-primary/10' : scanning ? 'cursor-wait border-primary/40 bg-primary/5' : 'border-base-300 bg-base-200/40 hover:border-primary/50 hover:bg-primary/5'
-          }`}
-        >
-          {scanning ? (
-            <div className="w-full">
-              <div className="relative mx-auto mb-4 grid size-16 place-items-center">
-                <span className="absolute inset-0 animate-ping rounded-full bg-primary/20" />
-                <span className="relative grid size-16 place-items-center rounded-full bg-gradient-to-br from-primary to-cyan-700 text-2xl text-white shadow-lg shadow-primary/30">
-                  <FaWandMagicSparkles className="animate-pulse" />
-                </span>
-              </div>
-              <p className="font-semibold">{state.ai ? 'AI is reading the passport...' : 'Reading the passport...'}</p>
-              <p className="mt-0.5 text-xs text-base-content/55">{state.msg || 'Working...'}</p>
-              <div className="mx-auto mt-4 h-2 w-full max-w-xs overflow-hidden rounded-full bg-base-300">
-                <div
-                  className={`h-full rounded-full bg-gradient-to-r from-primary to-cyan-400 transition-all duration-500 ${state.ai ? 'w-1/3 animate-[top-progress_1.2s_ease-in-out_infinite]' : ''}`}
-                  style={state.ai ? undefined : { width: `${state.progress}%` }}
-                />
-              </div>
-              {!state.ai && <p className="mt-1.5 text-[11px] text-base-content/45">{state.progress}% · the first scan takes longer while the reader loads</p>}
-            </div>
-          ) : done && !drag ? (
-            <p className="flex items-center gap-2 text-sm font-semibold text-base-content/70 group-hover:text-primary">
-              <FaRotateRight className="size-3.5" /> Scan another passport
-            </p>
-          ) : (
-            <div>
-              <span className="mx-auto mb-3 grid size-14 place-items-center rounded-2xl bg-base-100 text-2xl text-primary shadow-sm ring-1 ring-base-300 transition-transform group-hover:-translate-y-0.5">
-                {done ? <FaRotateRight /> : <FaCloudArrowUp />}
-              </span>
-              <p className="font-semibold">{done ? 'Scan another passport' : drag ? 'Drop it here...' : 'Drop the passport image or PDF here'}</p>
-              <p className="mt-1 text-xs text-base-content/55">or click to choose · JPG, PNG, WEBP, PDF · up to 4 files</p>
-            </div>
-          )}
-        </div>
-        <input ref={inputRef} type="file" accept={TYPES.join(',')} multiple className="hidden" onChange={pick} />
-
-        {!scanning && !done && !failed && (
-          <ul className="mt-4 space-y-1.5 text-xs text-base-content/60">
-            <li className="flex gap-2">
-              <FaCircleCheck className="mt-0.5 shrink-0 text-primary/70" /> Photo page (with the 2 MRZ lines at the bottom)
-            </li>
-            <li className="flex gap-2">
-              <FaCircleCheck className="mt-0.5 shrink-0 text-primary/70" /> "Personal Data and Emergency Contact" page
-            </li>
-          </ul>
-        )}
-
-        {done && (
-          <div className={`mt-4 flex items-start gap-3 rounded-2xl p-3 text-sm ${state.partial ? 'bg-warning/10 text-warning' : 'bg-success/10 text-success'}`}>
-            {state.partial ? <FaTriangleExclamation className="mt-0.5 shrink-0" /> : <FaCircleCheck className="mt-0.5 shrink-0" />}
-            <div className="text-base-content/80">
-              <p className="font-semibold text-base-content">{state.found.length} fields filled{state.ai ? ' (AI)' : ''}</p>
-              <p className="text-xs">
-                {state.ai
-                  ? state.verified?.passportNumber
-                    ? 'Passport number matches the MRZ. Please check the fields marked in colour.'
-                    : 'Please check the passport number and the fields marked in colour.'
-                  : state.partial
-                    ? 'Some pages could not be read — please type the rest.'
-                    : 'Please check them — the reader sometimes makes mistakes.'}
-              </p>
-            </div>
-          </div>
-        )}
-        {failed && (
-          <div className="mt-4 flex items-start gap-3 rounded-2xl bg-error/10 p-3 text-sm text-error">
-            <FaTriangleExclamation className="mt-0.5 shrink-0" />
-            <p className="text-base-content/80">Could not read it. Use a clear, straight image, or type the details.</p>
-          </div>
-        )}
-
-        {previews.length > 0 && (
-          <div className="mt-4">
-            <p className="mb-2 text-xs font-medium text-base-content/55">Compare with the form · zoom and rotate</p>
-            <ImageViewer
-              urls={previews}
-              busy={scanning}
-              onRescan={async (rots) => {
-                const turned = await Promise.all(pagesRef.current.map((img, i) => rotateImage(img, rots[i] || 0)));
-                run(turned);
-              }}
-            />
-          </div>
-        )}
-      </div>
-    </section>
   );
 }
 
@@ -706,6 +368,11 @@ export default function MigramsForm() {
               <button type="button" className="btn btn-ghost text-error" onClick={remove} disabled={!!busy}>
                 {spin('delete') || <FaTrash />} <span className="max-sm:hidden">Delete</span>
               </button>
+            )}
+            {!isNew && (
+              <Link to={`/reports/new?migrams=${id}`} className="btn btn-ghost" title="Make a medical report (sample copy) for this worker">
+                <FaNotesMedical /> <span className="max-sm:hidden">Medical report</span>
+              </Link>
             )}
             <button type="button" className="btn btn-ghost" onClick={preview} disabled={!!busy}>
               {spin('preview') || <FaEye />} Preview
