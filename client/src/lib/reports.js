@@ -91,13 +91,19 @@ export function splitAddress(address) {
   return { addressLine1: `${parts.slice(0, -1).join(',')},`, addressLine2: parts[parts.length - 1] };
 }
 
+/** "MD ABDUR RAHIM" (first names then last name) -> "RAHIM MD ABDUR": the report shows the last name first */
+export function lastNameFirst(name) {
+  const words = String(name || '').trim().split(/\s+/).filter(Boolean);
+  return words.length < 2 ? words.join('') : [words.at(-1), ...words.slice(0, -1)].join(' ');
+}
+
 /** MiGRAMS form (saved or scanned from a passport) -> report fields that it has */
 export function reportFromMigrams(m, approvalDate) {
   const out = {};
   const set = (k, v) => {
     if (v) out[k] = String(v).toUpperCase().trim();
   };
-  set('name', m.name);
+  set('name', lastNameFirst(m.name));
   set('passportNumber', m.passportNumber);
   set('fatherName', m.fatherName);
   set('gender', m.gender);

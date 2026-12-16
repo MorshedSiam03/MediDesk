@@ -797,7 +797,7 @@ export default function ReportForm() {
 
             <Card letter="2" icon={FaUser} title="Worker" sub="Fill from a MiGRAMS form or passport, then check" done={count(WORKER_KEYS)} total={WORKER_KEYS.length}>
               <div className="grid gap-4 sm:grid-cols-6">
-                <F label="1. Full name *" auto={a('name')} className="sm:col-span-6">
+                <F label="1. Full name (last name first) *" auto={a('name')} className="sm:col-span-6">
                   <Cap auto={a('name')} value={r.name} onChange={set('name')} className="input-lg font-semibold" />
                 </F>
                 <F label="2. Registration no" hint={isNew && autoNums.registrationNo ? 'Automatic: country / code / passport 3 / medical date + time / serial' : undefined} className="sm:col-span-6">
