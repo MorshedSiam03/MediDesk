@@ -1,8 +1,10 @@
 import { Router } from 'express';
 import MigramsForm from '../models/MigramsForm.js';
-import { protect, adminOnly } from '../middleware/auth.js';
+import { protect, adminOnly, isAdmin, ownFilter } from '../middleware/auth.js';
 import { asyncHandler, HttpError, escapeRegex } from '../utils/helpers.js';
 import { logActivity, diffFields } from '../utils/activity.js';
+import { spendCredit } from '../utils/credits.js';
+import { rememberAgency } from '../utils/agency.js';
 import { buildFwiPdf, FWI_FIELDS } from '../utils/fwiPdf.js';
 import { geminiEnabled, readPassportWithGemini } from '../utils/geminiPassport.js';
 
@@ -10,6 +12,10 @@ const router = Router();
 router.use(protect);
 
 const LABELS = {
+  agencyName: 'Agency',
+  agencyRegNo: 'Agency reg. no',
+  agencyInCharge: 'Person in charge',
+  agencyContact: 'Agency contact',
   name: 'Name',
   passportNumber: 'Passport',
   dateOfBirth: 'Date of birth',
@@ -72,7 +78,7 @@ router.get(
     const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 100);
     const page = Math.max(Number(req.query.page) || 1, 1);
     const q = String(req.query.q || '').trim();
-    const filter = {};
+    const filter = { ...ownFilter(req) };
     if (q) {
       const re = new RegExp(escapeRegex(q), 'i');
       filter.$or = [{ name: re }, { passportNumber: re }, { phone: re }, { kinName: re }];
@@ -116,7 +122,7 @@ router.post(
 router.get(
   '/:id',
   asyncHandler(async (req, res) => {
-    const item = await MigramsForm.findById(req.params.id).populate('createdBy updatedBy', 'name').lean();
+    const item = await MigramsForm.findOne({ _id: req.params.id, ...ownFilter(req) }).populate('createdBy updatedBy', 'name').lean();
     if (!item) throw new HttpError(404, 'Form not found');
     res.json({ item });
   })
@@ -125,7 +131,7 @@ router.get(
 router.get(
   '/:id/pdf',
   asyncHandler(async (req, res) => {
-    const item = await MigramsForm.findById(req.params.id).lean();
+    const item = await MigramsForm.findOne({ _id: req.params.id, ...ownFilter(req) }).lean();
     if (!item) throw new HttpError(404, 'Form not found');
     await sendPdf(res, item, req.query.inline === '1');
   })
@@ -136,20 +142,32 @@ router.post(
   asyncHandler(async (req, res) => {
     const data = pick(req.body);
     validate(data);
-    const dup = await MigramsForm.findOne({ passportNumber: data.passportNumber }).select('_id').lean();
+    const dup = await MigramsForm.findOne({ passportNumber: data.passportNumber }).select('_id createdBy').lean();
+    // Someone else's form: say so, but do not hand out its id (this user cannot open it)
+    if (dup && !isAdmin(req) && String(dup.createdBy) !== String(req.user._id)) {
+      throw new HttpError(409, `A form for passport ${data.passportNumber} is already saved by another user`);
+    }
     if (dup) {
       return res.status(409).json({ message: `A form for passport ${data.passportNumber} is already saved`, id: dup._id });
     }
-    const item = await MigramsForm.create({ ...data, createdBy: req.user._id, updatedBy: req.user._id });
+    const credit = await spendCredit(req);
+    let item;
+    try {
+      item = await MigramsForm.create({ ...data, createdBy: req.user._id, updatedBy: req.user._id });
+    } catch (e) {
+      await credit.refund();
+      throw e;
+    }
     logActivity(req, 'migrams.create', { type: 'migrams', id: item._id, label: label(item) });
-    res.status(201).json({ item });
+    if (String(item.createdBy) === String(req.user._id)) await rememberAgency(req, 'agency', { name: item.agencyName, regNo: item.agencyRegNo, inCharge: item.agencyInCharge, contact: item.agencyContact });
+    res.status(201).json({ item, credits: credit.credits });
   })
 );
 
 router.put(
   '/:id',
   asyncHandler(async (req, res) => {
-    const item = await MigramsForm.findById(req.params.id);
+    const item = await MigramsForm.findOne({ _id: req.params.id, ...ownFilter(req) });
     if (!item) throw new HttpError(404, 'Form not found');
     const data = pick(req.body);
     const before = item.toObject();
@@ -163,6 +181,7 @@ router.put(
     await item.save();
     const changes = diffFields(before, item.toObject(), LABELS);
     if (changes) logActivity(req, 'migrams.update', { type: 'migrams', id: item._id, label: label(item) }, changes);
+    if (String(item.createdBy) === String(req.user._id)) await rememberAgency(req, 'agency', { name: item.agencyName, regNo: item.agencyRegNo, inCharge: item.agencyInCharge, contact: item.agencyContact });
     res.json({ item });
   })
 );

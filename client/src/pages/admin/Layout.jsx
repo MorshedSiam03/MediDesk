@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { FaGauge, FaPassport, FaPlus, FaUsers, FaClockRotateLeft, FaUser, FaRightFromBracket, FaMoon, FaSun, FaBars, FaXmark, FaNotesMedical } from 'react-icons/fa6';
+import { FaGauge, FaPassport, FaPlus, FaUsers, FaClockRotateLeft, FaUser, FaRightFromBracket, FaMoon, FaSun, FaBars, FaXmark, FaNotesMedical, FaCoins } from 'react-icons/fa6';
 import { useAuth } from '../../context/AuthContext';
 import { isAdmin, ROLE_LABEL } from '../../lib/roles';
 import Logo from '../../components/Logo';
@@ -84,6 +84,11 @@ export default function Layout() {
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold">{user?.name}</p>
             <p className="text-xs text-white/55">{ROLE_LABEL[user?.role] || user?.role}</p>
+            {!isAdmin(user) && (
+              <p className={`mt-0.5 flex items-center gap-1 text-xs font-semibold ${user?.credits > 0 ? 'text-cyan-200' : 'text-amber-300'}`} title="Each new MiGRAMS form or medical report uses 1 credit">
+                <FaCoins /> {user?.credits || 0} credit{user?.credits === 1 ? '' : 's'}
+              </p>
+            )}
           </div>
           <button className="btn btn-ghost btn-sm btn-square text-white/80" onClick={toggleTheme} title={dark ? 'Light mode' : 'Dark mode'}>
             {dark ? <FaSun /> : <FaMoon />}

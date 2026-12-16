@@ -17,7 +17,7 @@ const loginLimiter = rateLimit({
   message: { message: 'Too many failed attempts, try again in 15 minutes' },
 });
 
-export const publicUser = (u) => ({ id: u._id, name: u.name, email: u.email, role: u.role });
+export const publicUser = (u) => ({ id: u._id, name: u.name, email: u.email, role: u.role, credits: u.credits || 0, agency: u.agency || {}, reportAgency: u.reportAgency || {} });
 
 router.post(
   '/login',
@@ -61,6 +61,25 @@ router.put(
     if (changed) logActivity(req, 'auth.password_change', { type: 'user', id: user._id, label: user.email });
     // New token: the old ones stop working after a password change
     res.json({ user: publicUser(user), token: changed ? signToken(user) : undefined });
+  })
+);
+
+// My agency (MiGRAMS form section A): the default every new form of mine starts with
+router.put(
+  '/me/agency',
+  protect,
+  asyncHandler(async (req, res) => {
+    const clean = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().toUpperCase().slice(0, max);
+    const agency = {
+      name: clean(req.body.name, 100),
+      regNo: clean(req.body.regNo, 30),
+      inCharge: clean(req.body.inCharge, 100),
+      contact: clean(req.body.contact, 30),
+    };
+    if (!agency.name) throw new HttpError(400, 'Agency name is required');
+    const user = await User.findByIdAndUpdate(req.user._id, { $set: { agency } }, { new: true });
+    logActivity(req, 'auth.agency', { type: 'user', id: user._id, label: user.email }, `${agency.name} · ${agency.regNo} · ${agency.inCharge} · ${agency.contact}`);
+    res.json({ user: publicUser(user) });
   })
 );
 

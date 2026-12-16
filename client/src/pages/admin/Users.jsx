@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { FaPlus, FaPen, FaTrash, FaUserShield, FaUser } from 'react-icons/fa6';
+import { FaPlus, FaMinus, FaPen, FaTrash, FaUserShield, FaUser, FaCoins } from 'react-icons/fa6';
 import api, { errMsg } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { ROLE_LABEL } from '../../lib/roles';
@@ -14,7 +14,9 @@ export default function Users() {
   const [users, setUsers] = useState(null);
   const [error, setError] = useState(null);
   const [modal, setModal] = useState(null); // { mode: 'add' | 'edit', id, form }
+  const [credit, setCredit] = useState(null); // { user, mode: 'add' | 'remove', amount } — the "Credits" window
   const [busy, setBusy] = useState(false);
+  const [switching, setSwitching] = useState(null); // id of the user being turned on/off
 
   const load = () => {
     setError(null);
@@ -34,6 +36,43 @@ export default function Users() {
       else await api.put(`/users/${modal.id}`, { name: f.name, role: f.role, active: f.active, ...(f.password && { password: f.password }) });
       toast.success('Saved');
       setModal(null);
+      load();
+    } catch (err) {
+      toast.error(errMsg(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Turn an account on/off straight from its card (off = cannot sign in; logged out at once) */
+  const setActive = async (u, active) => {
+    if (!active && !confirm(`Deactivate ${u.name}? They will be signed out and cannot sign in until you turn the account on again.`)) return;
+    setSwitching(u._id);
+    try {
+      await api.put(`/users/${u._id}`, { active });
+      toast.success(`${u.name}: ${active ? 'account active' : 'account deactivated'}`);
+      load();
+    } catch (err) {
+      toast.error(errMsg(err));
+    } finally {
+      setSwitching(null);
+    }
+  };
+
+  const creditAmount = (c) => Number(c.amount);
+  const creditOk = (c) => Number.isInteger(creditAmount(c)) && creditAmount(c) > 0 && (c.mode === 'add' || creditAmount(c) <= c.user.credits);
+
+  const giveCredits = async (e) => {
+    e.preventDefault();
+    const n = creditAmount(credit);
+    if (!Number.isInteger(n) || n <= 0) return toast.error('Enter a whole number of credits');
+    if (credit.mode === 'remove' && n > credit.user.credits) return toast.error(`${credit.user.name} has only ${credit.user.credits}`);
+    const amount = credit.mode === 'add' ? n : -n;
+    setBusy(true);
+    try {
+      const { data } = await api.post(`/users/${credit.user._id}/credits`, { amount });
+      toast.success(`${data.user.name} now has ${data.user.credits} credit${data.user.credits === 1 ? '' : 's'}`);
+      setCredit(null);
       load();
     } catch (err) {
       toast.error(errMsg(err));
@@ -80,13 +119,38 @@ export default function Users() {
                     {u.name} {String(u._id) === String(me?.id) && <span className="text-xs font-normal text-base-content/50">(you)</span>}
                   </p>
                   <p className="truncate text-sm text-base-content/60">{u.email}</p>
-                  <div className="mt-2 flex gap-1.5">
+                  <div className="mt-2 flex flex-wrap gap-1.5">
                     <span className={`badge badge-soft badge-sm ${u.role === 'admin' ? 'badge-primary' : 'badge-ghost'}`}>{ROLE_LABEL[u.role]}</span>
-                    {!u.active && <span className="badge badge-soft badge-error badge-sm">Off</span>}
+                    {!u.active && <span className="badge badge-soft badge-error badge-sm">Deactivated</span>}
+                    {u.role === 'admin' ? (
+                      <span className="badge badge-soft badge-ghost badge-sm" title="Admins make forms and reports without credits">No credits needed</span>
+                    ) : (
+                      <span className={`badge badge-soft badge-sm ${u.credits > 0 ? 'badge-success' : 'badge-warning'}`}>
+                        <FaCoins /> {u.credits} credit{u.credits === 1 ? '' : 's'}
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
-              <div className="mt-4 flex justify-end gap-1">
+              {String(u._id) !== String(me?.id) && (
+                <label className="mt-4 flex cursor-pointer items-center justify-between gap-3 rounded-2xl bg-base-200/60 px-3 py-2">
+                  <span className="text-sm">
+                    <span className="font-medium">{u.active ? 'Account active' : 'Account deactivated'}</span>
+                    <span className="block text-xs text-base-content/55">{u.active ? 'Can sign in' : 'Cannot sign in'}</span>
+                  </span>
+                  {switching === u._id ? (
+                    <span className="loading loading-spinner loading-sm" />
+                  ) : (
+                    <input type="checkbox" className="toggle toggle-success" checked={u.active} onChange={(e) => setActive(u, e.target.checked)} aria-label={`${u.name} account active`} />
+                  )}
+                </label>
+              )}
+              <div className="mt-3 flex justify-end gap-1">
+                {u.role !== 'admin' && (
+                  <button className="btn btn-ghost btn-sm" onClick={() => setCredit({ user: u, mode: 'add', amount: '' })}>
+                    <FaCoins /> Credits
+                  </button>
+                )}
                 <button className="btn btn-ghost btn-sm" onClick={() => setModal({ mode: 'edit', id: u._id, form: { ...blank, ...u, password: '' } })}>
                   <FaPen /> Edit
                 </button>
@@ -101,6 +165,76 @@ export default function Users() {
         </div>
       )}
 
+      <Modal open={Boolean(credit)} onClose={() => setCredit(null)} title={credit ? `Credits — ${credit.user.name}` : 'Credits'}>
+        {credit && (
+          <form onSubmit={giveCredits} className="grid gap-4">
+            <p className="text-sm text-base-content/70">
+              Now: <b>{credit.user.credits}</b> credit{credit.user.credits === 1 ? '' : 's'}. Each new MiGRAMS form or medical report uses 1 credit; editing a saved one is free.
+            </p>
+            <div className="join w-full">
+              {[
+                ['add', 'Add credits', FaPlus],
+                ['remove', 'Remove credits', FaMinus],
+              ].map(([mode, label, Icon]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  className={`btn join-item flex-1 ${credit.mode === mode ? (mode === 'add' ? 'btn-success' : 'btn-error') : 'btn-soft'}`}
+                  onClick={() => setCredit({ ...credit, mode, amount: '' })}
+                >
+                  <Icon /> {label}
+                </button>
+              ))}
+            </div>
+            <Field label={credit.mode === 'add' ? 'How many credits to add' : 'How many credits to remove'}>
+              <input
+                className="input w-full"
+                type="number"
+                min="1"
+                max={credit.mode === 'remove' ? credit.user.credits : undefined}
+                step="1"
+                autoFocus
+                required
+                value={credit.amount}
+                onChange={(e) => setCredit({ ...credit, amount: e.target.value })}
+                placeholder="e.g. 50"
+              />
+            </Field>
+            <div className="flex flex-wrap gap-2">
+              {(credit.mode === 'add' ? [1, 10, 50, 100, 500] : [1, 10, 50].filter((n) => n <= credit.user.credits)).map((n) => (
+                <button key={n} type="button" className="btn btn-soft btn-sm" onClick={() => setCredit({ ...credit, amount: String(n) })}>
+                  {credit.mode === 'add' ? '+' : '−'}
+                  {n}
+                </button>
+              ))}
+              {credit.mode === 'remove' && credit.user.credits > 0 && (
+                <button type="button" className="btn btn-soft btn-sm" onClick={() => setCredit({ ...credit, amount: String(credit.user.credits) })}>
+                  Remove all ({credit.user.credits})
+                </button>
+              )}
+            </div>
+            {credit.mode === 'remove' && !credit.user.credits ? (
+              <p className="text-sm text-warning">{credit.user.name} has no credits to remove.</p>
+            ) : (
+              creditOk(credit) && (
+                <p className="text-sm">
+                  New balance: <b>{credit.user.credits + (credit.mode === 'add' ? 1 : -1) * creditAmount(credit)}</b>
+                </p>
+              )
+            )}
+            {credit.mode === 'remove' && creditAmount(credit) > credit.user.credits && <p className="text-sm text-error">Only {credit.user.credits} to remove.</p>}
+            <div className="mt-2 flex justify-end gap-2">
+              <button type="button" className="btn btn-ghost" onClick={() => setCredit(null)}>
+                Cancel
+              </button>
+              <button className={`btn ${credit.mode === 'add' ? 'btn-primary' : 'btn-error'}`} disabled={busy || !creditOk(credit)}>
+                {busy && <span className="loading loading-spinner loading-sm" />} {credit.mode === 'add' ? 'Add' : 'Remove'}
+              </button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
       <Modal open={Boolean(modal)} onClose={() => setModal(null)} title={modal?.mode === 'add' ? 'Add user' : 'Edit user'}>
         {f && (
           <form onSubmit={save} className="grid gap-4">
@@ -112,8 +246,8 @@ export default function Users() {
             </Field>
             <Field label="Role">
               <select className="select w-full" value={f.role} onChange={setF('role')}>
-                <option value="staff">Staff — make and edit forms</option>
-                <option value="admin">Admin — everything (users, deleting, activity log)</option>
+                <option value="staff">User — makes forms and reports, sees only their own (1 credit for each new one)</option>
+                <option value="admin">Admin — everything: all forms and reports, users, deleting, activity log</option>
               </select>
             </Field>
             <Field label={modal.mode === 'add' ? 'Password' : 'New password (leave empty to keep it)'}>

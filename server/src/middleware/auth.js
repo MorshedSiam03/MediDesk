@@ -28,5 +28,8 @@ export const protect = asyncHandler(async (req, _res, next) => {
 
 export const isAdmin = (req) => req.user?.role === 'admin';
 
+/** Admin sees every MiGRAMS form and report; a user sees only the ones they made */
+export const ownFilter = (req) => (isAdmin(req) ? {} : { createdBy: req.user._id });
+
 /** Admin only (users, deleting forms, activity log) */
 export const adminOnly = (req, _res, next) => (isAdmin(req) ? next() : next(new HttpError(403, 'Only an admin can do this')));

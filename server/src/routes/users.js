@@ -9,7 +9,7 @@ import { logActivity } from '../utils/activity.js';
 const router = Router();
 router.use(protect, adminOnly);
 
-const out = (u) => ({ _id: u._id, name: u.name, email: u.email, role: u.role, active: u.active, createdAt: u.createdAt });
+const out = (u) => ({ _id: u._id, name: u.name, email: u.email, role: u.role, active: u.active, credits: u.credits || 0, createdAt: u.createdAt });
 
 router.get(
   '/',
@@ -76,6 +76,22 @@ router.put(
     await user.save();
     if (changes.length) logActivity(req, 'user.update', { type: 'user', id: user._id, label: user.email }, changes.join(' · '));
     res.json({ user: out(user) });
+  })
+);
+
+// Give credits (or take them back with a minus number); the balance never goes below 0
+router.post(
+  '/:id/credits',
+  asyncHandler(async (req, res) => {
+    const amount = Number(req.body.amount);
+    if (!Number.isInteger(amount) || !amount || Math.abs(amount) > 100000) throw new HttpError(400, 'Enter a whole number of credits');
+    const user = await findOther(req);
+    const before = user.credits || 0;
+    if (before + amount < 0) throw new HttpError(400, `${user.name} has only ${before} credit${before === 1 ? '' : 's'}`);
+    const updated = await User.findOneAndUpdate({ _id: user._id, credits: { $gte: -amount } }, { $inc: { credits: amount } }, { new: true });
+    if (!updated) throw new HttpError(409, 'The balance just changed, please try again');
+    logActivity(req, 'user.credits', { type: 'user', id: user._id, label: user.email }, `${amount > 0 ? 'Gave' : 'Took back'} ${Math.abs(amount)} credit${Math.abs(amount) === 1 ? '' : 's'} · Balance: ${before} → ${updated.credits}`);
+    res.json({ user: out(updated) });
   })
 );
 

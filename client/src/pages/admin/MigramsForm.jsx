@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
@@ -15,25 +15,76 @@ import {
   FaIdCard,
   FaHashtag,
   FaNotesMedical,
+  FaGear,
 } from 'react-icons/fa6';
 import api, { errMsg } from '../../lib/api';
-import { EMPTY_FORM, RELATIONSHIPS, downloadMigramsPdf, previewMigramsPdf, formatBdPhone, loadBdPhone, BD_PHONE_RE } from '../../lib/migrams';
+import { EMPTY_FORM, OFFICE_AGENCY, AGENCY_KEYS, agencyFor, RELATIONSHIPS, downloadMigramsPdf, previewMigramsPdf, formatBdPhone, loadBdPhone, BD_PHONE_RE } from '../../lib/migrams';
 import { genderOfRelation } from '../../lib/passportPersonal';
 import { DetailSkeleton } from '../../components/Skeleton';
 import PassportScanBox from '../../components/admin/PassportScanBox';
 import { Cap, F, Segmented, Card } from '../../components/admin/FormBits';
 import { useAuth } from '../../context/AuthContext';
+import { Modal } from '../../components/admin/ui';
 import { isSuper } from '../../lib/roles';
 
 const DATE_RE = /^\d{2}\/\d{2}\/\d{4}$/;
 
-// Section A: as on the office PDF, fixed (display only)
+// Section A: the recruitment agency. Shown at the top; "Change" opens a settings window,
+// and what is saved there becomes this user's default for every new form.
 const AGENCY = [
-  ['Agency', 'MANGROVE CAREER LINK', FaBuilding],
-  ['Reg. No.', 'RL1756', FaHashtag],
-  ['In charge', 'SABIHA SULTANA', FaIdCard],
-  ['Contact', '01901441551', FaPhone],
+  ['agencyName', 'Recruitment Agency Name', 'Agency', FaBuilding, 'name', 'sm:col-span-2'],
+  ['agencyRegNo', 'Registration Number', 'Reg. No.', FaHashtag, 'regNo', ''],
+  ['agencyContact', 'Contact Number', 'Contact', FaPhone, 'contact', ''],
+  ['agencyInCharge', 'Person in Charge Name', 'In charge', FaIdCard, 'inCharge', 'sm:col-span-2'],
 ];
+
+/** "Recruitment agency" settings: saves the user's default and puts it on this form */
+function AgencySettings({ open, onClose, current, isNew, onSaved }) {
+  const [a, setA] = useState(current);
+  const [busy, setBusy] = useState(false);
+  // Start from the form's agency each time the window opens (not on every render while typing)
+  useEffect(() => {
+    if (open) setA(current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  const save = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const body = Object.fromEntries(AGENCY.map(([k, , , , apiKey]) => [apiKey, a[k]]));
+      const { data } = await api.put('/auth/me/agency', body);
+      onSaved(data.user, a);
+      toast.success(isNew ? 'Agency saved — your new forms will use it' : 'Agency saved for your new forms. Press Save to put it on this form too.');
+      onClose();
+    } catch (err) {
+      toast.error(errMsg(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal open={open} onClose={onClose} title="Recruitment Agency Information">
+      <form onSubmit={save} className="grid gap-4">
+        <p className="text-sm text-base-content/70">Section A of the MiGRAMS form. What you save here fills in every new form you make, until you change it again.</p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {AGENCY.map(([k, label, , , , span]) => (
+            <F key={k} label={`${label} *`} className={span}>
+              <Cap required value={a[k] || ''} onChange={(v) => setA((s) => ({ ...s, [k]: v }))} className={k === 'agencyRegNo' || k === 'agencyContact' ? 'font-mono tracking-wider' : k === 'agencyName' ? 'font-semibold' : ''} />
+            </F>
+          ))}
+        </div>
+        <div className="mt-2 flex justify-end gap-2">
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="btn btn-primary" disabled={busy}>
+            {busy && <span className="loading loading-spinner loading-sm" />} Save
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
 
 // How many fields are filled (kin's date of birth is optional, so not counted)
 const COUNTED = Object.keys(EMPTY_FORM).filter((k) => !['kinDobEnglish', 'kinDobLocal'].includes(k));
@@ -67,19 +118,23 @@ export default function MigramsForm() {
   const { id } = useParams();
   const isNew = !id;
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, setUser, setCredits } = useAuth();
+  // Read when a new form starts (a ref, so saving — which updates the user — does not reload the page)
+  const myAgency = useRef(null);
+  myAgency.current = agencyFor(user);
   const [f, setF] = useState(EMPTY_FORM);
   const [meta, setMeta] = useState(null);
   const [loading, setLoading] = useState(!isNew);
   const [busy, setBusy] = useState('');
   const [scanKey, setScanKey] = useState(0);
+  const [agencyOpen, setAgencyOpen] = useState(false);
   // Fields filled from the passport (the mark goes away when edited)
   const [auto, setAuto] = useState(() => new Set());
 
   useEffect(() => {
     setAuto(new Set());
     if (isNew) {
-      setF(EMPTY_FORM);
+      setF({ ...EMPTY_FORM, ...myAgency.current });
       setMeta(null);
       setLoading(false);
       setScanKey((k) => k + 1);
@@ -92,6 +147,9 @@ export default function MigramsForm() {
       .then(({ data }) => {
         if (!alive) return;
         const loaded = Object.fromEntries(Object.keys(EMPTY_FORM).map((k) => [k, data.item[k] || '']));
+        // An old form saved before the agency could be changed: it was printed with the office's agency
+        const hasAgency = AGENCY_KEYS.some((k) => data.item[k]);
+        for (const k of AGENCY_KEYS) loaded[k] = hasAgency ? data.item[k] || '' : OFFICE_AGENCY[k];
         loaded.phone = loadBdPhone(loaded.phone);
         loaded.kinPhone = loadBdPhone(loaded.kinPhone);
         setF(loaded);
@@ -153,7 +211,7 @@ export default function MigramsForm() {
   /** New, empty form (for the next person) */
   const startNew = () => {
     if (!isNew) return navigate('/migrams/new');
-    setF(EMPTY_FORM);
+    setF({ ...EMPTY_FORM, ...myAgency.current });
     setMeta(null);
     setAuto(new Set());
     setScanKey((k) => k + 1); // clear the passport box too
@@ -195,6 +253,10 @@ export default function MigramsForm() {
         startNew();
       } else if (asNew) navigate(`/migrams/${data.item._id}`, { replace: isNew });
       else setMeta(data.item);
+      if (asNew) setCredits(data.credits);
+      // The server keeps this agency as the user's default: the next new form starts with it
+      const mine = String(data.item.createdBy?._id || data.item.createdBy) === String(user?.id);
+      if (mine) setUser((u) => (u ? { ...u, agency: { ...u.agency, name: data.item.agencyName, regNo: data.item.agencyRegNo, inCharge: data.item.agencyInCharge, contact: data.item.agencyContact } } : u));
     } catch (e) {
       if (e.response?.status === 409 && e.response.data?.id) {
         toast.error(errMsg(e));
@@ -253,15 +315,18 @@ export default function MigramsForm() {
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-200/80">MiGRAMS · Foreign Workers Information</p>
             <h1 className="mt-1 font-display text-2xl font-bold text-balance wrap-break-word md:text-3xl">{isNew ? 'New worker form' : f.name || 'MiGRAMS form'}</h1>
             {!isNew && f.passportNumber && <p className="mt-1 font-mono text-sm text-white/70">{f.passportNumber}</p>}
-            {/* A. Recruitment Agency: exactly as on the PDF, cannot be changed */}
-            <div className="mt-4 flex flex-wrap gap-2" title="A. Recruitment Agency Information — fixed on the PDF">
-              {AGENCY.map(([k, v, Icon]) => (
+            {/* A. Recruitment Agency: shown here, changed with the settings button */}
+            <div className="mt-4 flex flex-wrap items-center gap-2" title="A. Recruitment Agency Information">
+              {AGENCY.map(([k, , short, Icon]) => (
                 <span key={k} className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs ring-1 ring-white/10 backdrop-blur">
                   <Icon className="size-3 text-cyan-200/80" />
-                  <span className="text-white/55">{k}</span>
-                  <span className="font-semibold">{v}</span>
+                  <span className="text-white/55">{short}</span>
+                  <span className="font-semibold">{f[k] || '—'}</span>
                 </span>
               ))}
+              <button type="button" className="btn btn-xs rounded-full border-0 bg-white/90 text-cyan-900 hover:bg-white" onClick={() => setAgencyOpen(true)}>
+                <FaGear /> Change
+              </button>
             </div>
           </div>
           <Ring value={filled} total={COUNTED.length} />
@@ -386,6 +451,16 @@ export default function MigramsForm() {
           </div>
         </div>
       </form>
+      <AgencySettings
+        open={agencyOpen}
+        onClose={() => setAgencyOpen(false)}
+        current={Object.fromEntries(AGENCY_KEYS.map((k) => [k, f[k] || '']))}
+        isNew={isNew}
+        onSaved={(u, a) => {
+          setUser(u);
+          setF((s) => ({ ...s, ...a }));
+        }}
+      />
     </div>
   );
 }

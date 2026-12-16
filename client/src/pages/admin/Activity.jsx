@@ -17,6 +17,8 @@ const ACTION = {
   'report.settings': ['Report settings', 'badge-warning'],
   'user.create': ['Added user', 'badge-primary'],
   'user.update': ['Changed user', 'badge-primary'],
+  'user.credits': ['Credits', 'badge-success'],
+  'auth.agency': ['Agency changed', 'badge-info'],
   'user.delete': ['Deleted user', 'badge-error'],
 };
 

@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import { isAdmin } from './lib/roles';
+import NeedCredit from './components/admin/NeedCredit';
 import Login from './pages/Login';
 import Layout from './pages/admin/Layout';
 import { DetailSkeleton } from './components/Skeleton';
@@ -53,10 +54,10 @@ export default function App() {
               <Routes>
                 <Route index element={<Dashboard />} />
                 <Route path="migrams" element={<Migrams />} />
-                <Route path="migrams/new" element={<MigramsForm />} />
+                <Route path="migrams/new" element={<NeedCredit what="MiGRAMS form" back="/migrams"><MigramsForm /></NeedCredit>} />
                 <Route path="migrams/:id" element={<MigramsForm />} />
                 <Route path="reports" element={<Reports />} />
-                <Route path="reports/new" element={<ReportForm />} />
+                <Route path="reports/new" element={<NeedCredit what="medical report" back="/reports"><ReportForm /></NeedCredit>} />
                 <Route path="reports/:id" element={<ReportForm />} />
                 <Route path="profile" element={<Profile />} />
                 <Route path="users" element={<AdminOnly><Users /></AdminOnly>} />

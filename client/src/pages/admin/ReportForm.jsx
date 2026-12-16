@@ -480,7 +480,10 @@ export default function ReportForm() {
   const [params] = useSearchParams();
   const migramsId = params.get('migrams');
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, setUser, setCredits } = useAuth();
+  // The user's own agency fills a new report (a ref: saving updates the user without reloading the page)
+  const myAgency = useRef(null);
+  myAgency.current = user?.reportAgency || {};
   const admin = isAdmin(user);
 
   const [r, setR] = useState(EMPTY_REPORT);
@@ -533,8 +536,9 @@ export default function ReportForm() {
           ...EMPTY_REPORT,
           approvalDate,
           validUntil: validUntilFrom(approvalDate, st.validityMonths),
-          agencyName: st.agencyName || '',
-          agencyAddress: st.agencyAddress || '',
+          // The agency this user saved last on a report; otherwise the clinic's default
+          agencyName: myAgency.current.name || st.agencyName || '',
+          agencyAddress: (myAgency.current.name ? myAgency.current.address : st.agencyAddress) || '',
           doctorName: st.doctorName || '',
           doctorQualifications: st.doctorQualifications || '',
           doctorAddress: st.doctorAddress || '',
@@ -693,8 +697,12 @@ export default function ReportForm() {
           toast.error(`Saved, but the PDF could not be downloaded: ${errMsg(e)}`);
         }
       }
-      if (isNew) navigate(`/reports/${data.item._id}`, { replace: true });
-      else {
+      const mine = String(data.item.createdBy?._id || data.item.createdBy) === String(user?.id);
+      if (mine) setUser((u) => (u ? { ...u, reportAgency: { name: data.item.agencyName || u.reportAgency?.name, address: data.item.agencyAddress || u.reportAgency?.address } } : u));
+      if (isNew) {
+        navigate(`/reports/${data.item._id}`, { replace: true });
+        setCredits(data.credits);
+      } else {
         setMeta((m) => ({ ...m, ...data.item }));
         setR((s) => ({ ...s, mcRefNo: data.item.mcRefNo, registrationNo: data.item.registrationNo }));
       }

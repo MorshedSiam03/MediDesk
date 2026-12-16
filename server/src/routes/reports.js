@@ -2,9 +2,11 @@ import { Router } from 'express';
 import mongoose from 'mongoose';
 import MedicalReport from '../models/MedicalReport.js';
 import ReportSettings from '../models/ReportSettings.js';
-import { protect, adminOnly } from '../middleware/auth.js';
+import { protect, adminOnly, ownFilter } from '../middleware/auth.js';
 import { asyncHandler, HttpError, escapeRegex } from '../utils/helpers.js';
 import { logActivity, diffFields } from '../utils/activity.js';
+import { spendCredit } from '../utils/credits.js';
+import { rememberAgency } from '../utils/agency.js';
 import { buildMedicalReportPdf, DISEASE_KEYS } from '../utils/medicalReportPdf.js';
 import { bdParts } from '../utils/bdTime.js';
 
@@ -252,7 +254,7 @@ router.get(
     const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 100);
     const page = Math.max(Number(req.query.page) || 1, 1);
     const q = String(req.query.q || '').trim();
-    const filter = {};
+    const filter = { ...ownFilter(req) };
     if (q) {
       const re = new RegExp(escapeRegex(q), 'i');
       filter.$or = [{ name: re }, { passportNumber: re }, { mcRefNo: re }, { registrationNo: re }];
@@ -291,7 +293,7 @@ router.get(
   '/:id',
   asyncHandler(async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) throw new HttpError(404, 'Report not found');
-    const item = await MedicalReport.findById(req.params.id).populate('createdBy updatedBy', 'name').lean();
+    const item = await MedicalReport.findOne({ _id: req.params.id, ...ownFilter(req) }).populate('createdBy updatedBy', 'name').lean();
     if (!item) throw new HttpError(404, 'Report not found');
     res.json({ item });
   })
@@ -301,7 +303,7 @@ router.get(
   '/:id/pdf',
   asyncHandler(async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) throw new HttpError(404, 'Report not found');
-    const item = await MedicalReport.findById(req.params.id).lean();
+    const item = await MedicalReport.findOne({ _id: req.params.id, ...ownFilter(req) }).lean();
     if (!item) throw new HttpError(404, 'Report not found');
     await sendPdf(res, item, req.query.inline === '1');
   })
@@ -312,11 +314,19 @@ router.post(
   asyncHandler(async (req, res) => {
     const data = pick(req.body);
     validate(data);
-    await giveNumbers(data, req.body?.autoNumbers || {});
-    const item = await MedicalReport.create({ ...data, createdBy: req.user._id, updatedBy: req.user._id });
+    const credit = await spendCredit(req);
+    let item;
+    try {
+      await giveNumbers(data, req.body?.autoNumbers || {});
+      item = await MedicalReport.create({ ...data, createdBy: req.user._id, updatedBy: req.user._id });
+    } catch (e) {
+      await credit.refund();
+      throw e;
+    }
     logActivity(req, 'report.create', { type: 'report', id: item._id, label: label(item) });
+    if (String(item.createdBy) === String(req.user._id)) await rememberAgency(req, 'reportAgency', { name: item.agencyName, address: item.agencyAddress });
     const { photo, ...rest } = item.toObject();
-    res.status(201).json({ item: rest });
+    res.status(201).json({ item: rest, credits: credit.credits });
   })
 );
 
@@ -324,7 +334,7 @@ router.put(
   '/:id',
   asyncHandler(async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) throw new HttpError(404, 'Report not found');
-    const item = await MedicalReport.findById(req.params.id);
+    const item = await MedicalReport.findOne({ _id: req.params.id, ...ownFilter(req) });
     if (!item) throw new HttpError(404, 'Report not found');
     const data = pick(req.body);
     const before = item.toObject();
@@ -343,6 +353,7 @@ router.put(
       .filter(Boolean)
       .join(' · ');
     if (changes) logActivity(req, 'report.update', { type: 'report', id: item._id, label: label(item) }, changes);
+    if (String(item.createdBy) === String(req.user._id)) await rememberAgency(req, 'reportAgency', { name: item.agencyName, address: item.agencyAddress });
     const { photo, ...rest } = item.toObject();
     res.json({ item: rest });
   })

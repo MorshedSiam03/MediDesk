@@ -20,6 +20,7 @@ import {
   moveText,
   showText,
   setFillingRgbColor,
+  rgb,
 } from 'pdf-lib';
 
 const TEMPLATE = fileURLToPath(new URL('../assets/fwi-template.pdf', import.meta.url));
@@ -44,7 +45,23 @@ const SLOTS = {
   kinDobEnglish: { x: 123.3, y: 326.5, w: 232 },
   kinDobLocal: { x: 473.53, y: 326.5, w: 100 },
 };
-export const FWI_FIELDS = Object.keys(SLOTS);
+// A. Agency: the template already has the office's agency printed; a form with its own agency
+// covers those 4 values with white (inside the table cells, the lines stay) and prints its own.
+const AGENCY_SLOTS = {
+  agencyName: { x: 123.3, y: 715.0, w: 228 },
+  agencyRegNo: { x: 473.53, y: 715.0, w: 94 },
+  agencyInCharge: { x: 123.3, y: 681.5, w: 228 },
+  agencyContact: { x: 473.53, y: 681.5, w: 94 },
+};
+// The white patches: [x, y, w, h], just inside the cells. Cell lines (measured; the page's MediaBox starts at y 7.83):
+// x 116.4-116.5 / 356.5-356.9 / 466.5-466.9 / 570.5-570.9, y 670.3-670.7 / 703.9-704.1 / 737.3-737.7
+const AGENCY_COVER = [
+  [117.5, 705.1, 238, 31.2],
+  [467.9, 705.1, 101.6, 31.2],
+  [117.5, 671.7, 238, 31.2],
+  [467.9, 671.7, 101.6, 31.2],
+];
+export const FWI_FIELDS = [...Object.keys(AGENCY_SLOTS), ...Object.keys(SLOTS)];
 
 const SIZE = 9;
 const MIN_SIZE = 6.5;
@@ -178,6 +195,10 @@ export async function buildFwiPdf(form) {
   const page = doc.getPage(0);
   const font = attachTemplateFont(doc, page);
   const helv = await doc.embedFont(StandardFonts.Helvetica);
+  if (Object.keys(AGENCY_SLOTS).some((k) => normalize(form[k]))) {
+    for (const [x, y, w, h] of AGENCY_COVER) page.drawRectangle({ x, y, width: w, height: h, color: rgb(1, 1, 1) });
+    for (const [key, slot] of Object.entries(AGENCY_SLOTS)) draw(page, font, helv, slot, form[key]);
+  }
   for (const [key, slot] of Object.entries(SLOTS)) draw(page, font, helv, slot, form[key]);
   doc.setTitle(`${normalize(form.passportNumber) || 'FWI'} - Foreign Workers Information`);
   doc.setProducer('SVTC');

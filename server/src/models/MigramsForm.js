@@ -1,11 +1,16 @@
 import mongoose from 'mongoose';
 
 // MiGRAMS "Foreign Workers Information for Malaysia" form: worker + next of kin.
-// Agency info (section A) is fixed in the PDF template, so it is not stored here.
+// A. Agency info: stored on each form. Old forms without it print the template's own agency (MANGROVE CAREER LINK).
 const text = (max) => ({ type: String, trim: true, uppercase: true, maxlength: max, default: '' });
 
 const migramsFormSchema = new mongoose.Schema(
   {
+    // A. Recruitment Agency Information
+    agencyName: text(100),
+    agencyRegNo: text(30),
+    agencyInCharge: text(100),
+    agencyContact: text(30),
     // B. Workers Information
     name: { ...text(100), required: true },
     passportNumber: { ...text(20), required: true },

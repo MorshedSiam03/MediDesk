@@ -57,12 +57,27 @@ export function AuthProvider({ children }) {
     [setUser]
   );
 
+  /** Ask the server again (e.g. an admin gave credits since the page opened) */
+  const refreshUser = useCallback(async () => {
+    const { data } = await api.get('/auth/me');
+    setUser(data.user);
+    return data.user;
+  }, [setUser]);
+
+  /** The server sends the new balance after a credit is spent */
+  const setCredits = useCallback(
+    (credits) => {
+      if (typeof credits === 'number') setUser((u) => (u ? { ...u, credits } : u));
+    },
+    [setUser]
+  );
+
   const logout = useCallback(() => {
     tokenStore.clear();
     setUser(null);
   }, [setUser]);
 
-  return <AuthContext.Provider value={{ user, setUser, loading, login, logout }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, setUser, loading, login, logout, refreshUser, setCredits }}>{children}</AuthContext.Provider>;
 }
 
 // eslint-disable-next-line react-refresh/only-export-components

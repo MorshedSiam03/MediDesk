@@ -19,6 +19,22 @@ export const EMPTY_FORM = {
   kinDobLocal: '',
 };
 
+/** A. Recruitment agency: the office's own (printed on the PDF template), used until a user saves their own */
+export const OFFICE_AGENCY = {
+  agencyName: 'MANGROVE CAREER LINK',
+  agencyRegNo: 'RL1756',
+  agencyInCharge: 'SABIHA SULTANA',
+  agencyContact: '01901441551',
+};
+export const AGENCY_KEYS = Object.keys(OFFICE_AGENCY);
+
+/** The agency a new form starts with: the one this user saved last, otherwise the office's */
+export function agencyFor(user) {
+  const a = user?.agency || {};
+  if (!a.name) return { ...OFFICE_AGENCY };
+  return { agencyName: a.name, agencyRegNo: a.regNo || '', agencyInCharge: a.inCharge || '', agencyContact: a.contact || '' };
+}
+
 /**
  * Phone: "+88" + 11 digits (01XXXXXXXXX), no more can be typed.
  * "01712345678", "8801712345678", "+880 1712-345678" all become "+8801712345678".

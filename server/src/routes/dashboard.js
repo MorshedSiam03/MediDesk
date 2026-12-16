@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import MigramsForm from '../models/MigramsForm.js';
 import ActivityLog from '../models/ActivityLog.js';
-import { protect, isAdmin } from '../middleware/auth.js';
+import { protect, isAdmin, ownFilter } from '../middleware/auth.js';
 import { asyncHandler } from '../utils/helpers.js';
 import { bdDayStart, bdMonthStart } from '../utils/bdTime.js';
 
@@ -14,15 +14,16 @@ router.get(
     const today = bdDayStart();
     const month = bdMonthStart();
     const weekAgo = new Date(today.getTime() - 6 * 864e5);
+    const own = ownFilter(req); // a user's dashboard counts only their own forms
     const [total, thisMonth, todayCount, mine, recent, daily, activity] = await Promise.all([
-      MigramsForm.countDocuments(),
-      MigramsForm.countDocuments({ createdAt: { $gte: month } }),
-      MigramsForm.countDocuments({ createdAt: { $gte: today } }),
+      MigramsForm.countDocuments(own),
+      MigramsForm.countDocuments({ ...own, createdAt: { $gte: month } }),
+      MigramsForm.countDocuments({ ...own, createdAt: { $gte: today } }),
       MigramsForm.countDocuments({ createdBy: req.user._id, createdAt: { $gte: month } }),
-      MigramsForm.find().sort({ createdAt: -1 }).limit(6).select('name passportNumber kinRelationship createdAt createdBy').populate('createdBy', 'name').lean(),
+      MigramsForm.find(own).sort({ createdAt: -1 }).limit(6).select('name passportNumber kinRelationship createdAt createdBy').populate('createdBy', 'name').lean(),
       // Forms per day, last 7 days (Bangladesh day)
       MigramsForm.aggregate([
-        { $match: { createdAt: { $gte: weekAgo } } },
+        { $match: { ...own, createdAt: { $gte: weekAgo } } },
         { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: '+06:00' } }, count: { $sum: 1 } } },
       ]),
       isAdmin(req) ? ActivityLog.find().sort({ createdAt: -1 }).limit(6).select('userName action label details createdAt').lean() : [],
