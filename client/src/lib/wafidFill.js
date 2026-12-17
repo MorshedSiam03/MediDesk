@@ -32,11 +32,15 @@ else if(bad){n.title='Click to close';n.style.cursor='pointer';n.onclick=functio
 var S='mdWafidSent',sent=null;try{sent=JSON.parse(sessionStorage.getItem(S)||'null');}catch(e){}
 /* Saving in the background (from MediDesk, through the extension): tell it how it went */
 var rep=function(job,ok,msg,link){if(job)try{window.postMessage({mdWafidResult:{job:job,ok:!!ok,msg:msg||'',link:link||''}},location.origin);}catch(e){}};
+/* The messages Wafid shows (red boxes, field errors), word for word, so MediDesk can show the same */
+var errs=function(){var out=[];[].forEach.call(document.querySelectorAll('.ui.negative.message,.ui.error.message,.ui.red.message,.ui.warning.message,.errorlist li,.field-error-message,.alert-danger,.alert-error'),function(e){
+ if(!(e.offsetWidth||e.offsetHeight||e.getClientRects().length)||e.closest('#generic-download-file'))return;
+ var t=e.textContent.split(String.fromCharCode(10)).join(' ').split(String.fromCharCode(9)).join(' ').replace(/ +/g,' ').trim();if(t&&out.indexOf(t)<0)out.push(t);});return out.slice(0,6);};
 if(sent&&location.hash.indexOf(H)!==0){sessionStorage.removeItem(S);
  if(new RegExp('/appointment/[^/]+/pay/?$').test(location.pathname)){note(sent.name+' is saved on Wafid. Payment link:',0,location.href);rep(sent.job,1,'',location.href);}
- else{var er=[].slice.call(document.querySelectorAll('.errorlist li,.ui.error.message,.field.error label,.alert-danger')).map(function(e){return e.textContent.split(String.fromCharCode(10)).join(' ').trim();}).filter(Boolean).slice(0,6).join('; ');
-  if(Date.now()-sent.at<180000)note('Wafid did not save '+sent.name+'. Fix what the form shows in red, then press Save and continue.',1);
-  rep(sent.job,0,'Wafid did not save '+sent.name+(er?': '+er:'.'));}
+ else{await w(800);var er=errs();
+  if(Date.now()-sent.at<180000)note('Wafid did not Link '+sent.name+(er.length?': '+er.join(' · '):'. Fix what the form shows in red, then press Save and continue.'),1);
+  rep(sent.job,0,er.length?er.join(' · '):'Wafid did not Link '+sent.name+'.');}
  return;}
 if(location.hash.indexOf(H)===0){
  try{var b=location.hash.slice(H.length).replace(/-/g,'+').replace(/_/g,'/');d=JSON.parse(decodeURIComponent(escape(atob(b))));}catch(e){}
@@ -82,7 +86,13 @@ if(d.submit){
   note('filled in, but not saved: '+why+'. Fix it, then press Save and continue.',1);rep(d.job,0,'Not saved: '+why+'.');
   if(bad[0])bad[0].scrollIntoView({block:'center'});return;}
  sessionStorage.setItem(S,JSON.stringify({name:who,src:d.src||'',job:d.job||'',at:Date.now()}));
- note('saving '+who+' on Wafid...');btn.click();return;
+ note('saving '+who+' on Wafid...');var before=errs();btn.click();
+ /* Wafid may answer on this page without loading another (a message box): pass that on too */
+ for(var q=0;q<60;q++){await w(500);var now=errs().filter(function(t){return before.indexOf(t)<0;});
+  if(now.length){sessionStorage.removeItem(S);note('Wafid did not Link '+who+': '+now.join(' · '),1);rep(d.job,0,now.join(' · '));return;}}
+ /* Still here after 30 s: what Wafid showed before saving is the reason */
+ if(before.length){sessionStorage.removeItem(S);note('Wafid did not Link '+who+': '+before.join(' · '),1);rep(d.job,0,before.join(' · '));}
+ return;
 }
 note(who+' filled in (Standard Appointment). Check every field, then press Save and continue.');
 /* Wafid's own scripts may clear these a moment later: tick them again for 8 seconds */

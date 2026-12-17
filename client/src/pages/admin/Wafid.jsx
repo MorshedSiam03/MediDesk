@@ -252,6 +252,7 @@ const MARKS = {
   scan: ['Read from passport', 'badge-info', 'Read from the passport — please check'],
   missing: ['Not found', 'badge-ghost', ''],
   suggested: ['Suggested', 'badge-warning', 'Suggested — please confirm'],
+  none: ['Not on passport', 'badge-ghost', ''],
 };
 
 function Field({ label: text, mark, hint, className = '', children }) {
@@ -306,7 +307,7 @@ export default function Wafid() {
     if (got.passportNumber) setPassport(got.passportNumber);
     const same = !got.passportNumber || got.passportNumber === c.passportNumber;
     const keep = same ? c : EMPTY;
-    const m = Object.fromEntries(SCANNABLE.map((k) => [k, got[k] ? 'scan' : 'missing']));
+    const m = Object.fromEntries(SCANNABLE.map((k) => [k, got[k] === '.' ? 'none' : got[k] ? 'scan' : 'missing']));
     if (!same || maritalAuto) m.maritalStatus = 'suggested';
     if (!same || !c.profession) m.profession = 'suggested';
     // Not read: most Bangladeshi passports are issued in Dhaka (DIP/DHAKA)
@@ -382,8 +383,8 @@ export default function Wafid() {
   };
 
   const problems = [
-    !c.firstName && !c.lastName && 'name',
-    !c.lastName && 'last name (surname)',
+    // One name is enough: the other goes as "." (a passport with a single name)
+    ![c.firstName, c.lastName].some((v) => /[A-Z]/i.test(v || '')) && 'name',
     !DATE_RE.test(c.dateOfBirth) && 'date of birth',
     !c.gender && 'gender',
     !c.maritalStatus && 'marital status',
@@ -445,8 +446,8 @@ export default function Wafid() {
       const job = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
       const r = await saveOnWafidInBackground(wafidLink(c, settings, true, job), job);
       if (!r.ok) {
-        setSaveError(r.msg || 'Wafid did not save it.');
-        return toast.error('Not saved on Wafid');
+        setSaveError(r.msg || 'Wafid did not Link.');
+        return toast.error('Wafid did not Link');
       }
       setC((x) => (x.passportNumber === passportNumber ? { ...x, payLink: r.link } : x));
       toast.success('Saved on Wafid — the payment link is ready');
@@ -481,11 +482,11 @@ export default function Wafid() {
   // [section, field] in order; the sections show as headings only without the passport image
   const fields = [
     ['Applicant details', FaUser,
-      <Field key="fn" label="First name *" mark={marks.firstName} hint="The passport’s “Given Name(s)”">
+      <Field key="fn" label="First name *" mark={marks.firstName} hint="The passport’s “Given Name(s)” · not there: “.”">
         <Cap value={c.firstName} onChange={set('firstName')} maxLength={50} placeholder="First name" className="font-semibold" auto={marks.firstName === 'scan'} />
       </Field>],
     [null, null,
-      <Field key="ln" label="Last name *" mark={marks.lastName} hint="The passport’s “Surname”">
+      <Field key="ln" label="Last name *" mark={marks.lastName} hint="The passport’s “Surname” · not there: “.”">
         <Cap value={c.lastName} onChange={set('lastName')} maxLength={50} placeholder="Last name" className="font-semibold" auto={marks.lastName === 'scan'} />
       </Field>],
     [null, null,
@@ -518,7 +519,7 @@ export default function Wafid() {
           onChange={(v) => set('passportNumber')(v.replace(/\s/g, ''))}
           maxLength={20}
           placeholder="A12345678"
-          className="font-mono text-base font-semibold tracking-wider"
+          className="font-mono text-lg font-bold tracking-widest"
           auto={marks.passportNumber === 'scan'}
         />
       </Field>],

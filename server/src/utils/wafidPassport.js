@@ -98,6 +98,11 @@ export function toCandidate(r) {
   // Surname = last name, Given names = first name (never guessed from a full name)
   set('lastName', pickName(up(r.surname), names.surname, names.cut));
   set('firstName', pickName(up(r.givenNames), names.givenNames, names.cut));
+  // A passport with only one name: Wafid takes "." for the one that is not there
+  if (out.lastName || out.firstName) {
+    out.lastName ||= '.';
+    out.firstName ||= '.';
+  }
   // A value the MRZ check digit confirms is right (more reliable than the AI's reading)
   set('passportNumber', mrz.passportNumber || String(r.passportNumber || '').replace(/\s/g, ''));
   set('dateOfBirth', mrz.dateOfBirth || toDdMmYyyy(r.dateOfBirth));

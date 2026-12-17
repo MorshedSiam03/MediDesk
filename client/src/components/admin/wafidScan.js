@@ -46,9 +46,11 @@ function fromMrz(r) {
   if (day(r.dateOfBirth)) out.dateOfBirth = day(r.dateOfBirth);
   if (day(r.expiryDate)) out.passportExpiryDate = day(r.expiryDate);
   if (r.sex) out.gender = r.sex === 'Female' ? 'female' : 'male';
-  if (/^[A-Z ]+$/.test(r.surname || '')) {
-    out.lastName = r.surname;
-    if (r.givenNames) out.firstName = r.givenNames;
+  // A passport with only one name: "." for the one that is not there (Wafid takes it)
+  const name = (v) => (/^[A-Z ]+$/.test(v || '') ? v.trim() : '');
+  if (name(r.surname) || name(r.givenNames)) {
+    out.lastName = name(r.surname) || '.';
+    out.firstName = name(r.givenNames) || '.';
   }
   if (r.nidNumberValid) out.nationalId = r.nidNumber;
   return out;

@@ -102,8 +102,9 @@ export function wafidData(c, s, submit = false) {
     city: s.city,
     traveledCountry: s.traveledCountry,
     nationality: countryOf(s.country)?.[3][0] || '',
-    firstName: c.firstName,
-    lastName: c.lastName,
+    // Not in the passport: "." (Wafid needs both)
+    firstName: c.firstName || '.',
+    lastName: c.lastName || '.',
     dob: c.dateOfBirth,
     gender: c.gender,
     marital: c.maritalStatus,

@@ -149,7 +149,7 @@ chrome.runtime.onMessage.addListener(function (m, sender) {
   var job = m && m.type === 'result' && sender.tab && jobs.get(sender.tab.id);
   if (!job || (m.job && m.job !== job.id)) return;
   if (m.ok && payLink(m.link)) job.finish({ ok: true, link: payLink(m.link) });
-  else if (!m.ok) job.finish({ ok: false, msg: m.msg || 'Wafid did not save it.' });
+  else if (!m.ok) job.finish({ ok: false, msg: m.msg || 'Wafid did not Link.' });
 });
 `;
 
