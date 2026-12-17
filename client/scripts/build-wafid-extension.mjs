@@ -19,12 +19,15 @@ import { WAFID_EXT_VERSION } from '../src/lib/wafid.js';
 const root = path.dirname(fileURLToPath(import.meta.url));
 const out = path.join(root, '..', 'public', 'medidesk-wafid-extension.zip');
 
+// MediDesk's own addresses (the Vercel project answers on both), so the extension works from either
+const KNOWN = ['https://medidesk-bd.vercel.app', 'https://medidesk-ten.vercel.app'];
 const origins = [
+  ...KNOWN,
   process.env.VERCEL_PROJECT_PRODUCTION_URL && `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`,
   ...String(process.env.WAFID_ORIGINS || '').split(','),
 ]
   .map((o) => String(o || '').trim().replace(/\/+$/, ''))
-  .filter((o) => o.startsWith('https://')); // Wafid's page (https) may not load code from http or localhost
+  .filter((o, i, all) => o.startsWith('https://') && all.indexOf(o) === i); // Wafid's page (https) may not load code from http or localhost
 
 const loader = `// MediDesk Wafid: fills the booking form when MediDesk opens this page.
 // Loads the newest fill code from MediDesk (so it updates by itself); runs its own copy if it cannot.
