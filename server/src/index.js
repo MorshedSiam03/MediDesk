@@ -13,6 +13,7 @@ import dashboardRoutes from './routes/dashboard.js';
 import activityRoutes from './routes/activity.js';
 import migramsRoutes from './routes/migrams.js';
 import reportRoutes from './routes/reports.js';
+import wafidRoutes from './routes/wafid.js';
 
 for (const key of ['MONGODB_URI', 'JWT_SECRET']) {
   if (!process.env[key]) {
@@ -40,6 +41,7 @@ app.use(
 // gzip JSON / text: smaller responses on slow mobile data
 app.use(compression({ threshold: 1024 }));
 app.use('/api/migrams/scan', express.json({ limit: '12mb' })); // passport images (base64)
+app.use('/api/wafid/scan', express.json({ limit: '12mb' }));
 app.use('/api/reports', express.json({ limit: '4mb' })); // worker photo, clinic logo, signature (base64)
 app.use(express.json({ limit: '1mb' }));
 if (process.env.NODE_ENV !== 'test') app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
@@ -63,6 +65,7 @@ app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/activity', activityRoutes);
 app.use('/api/migrams', migramsRoutes);
 app.use('/api/reports', reportRoutes);
+app.use('/api/wafid', wafidRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

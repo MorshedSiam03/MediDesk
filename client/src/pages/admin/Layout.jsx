@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { FaGauge, FaPassport, FaPlus, FaUsers, FaClockRotateLeft, FaUser, FaRightFromBracket, FaMoon, FaSun, FaBars, FaXmark, FaNotesMedical, FaCoins } from 'react-icons/fa6';
+import { FaGauge, FaPassport, FaPlus, FaUsers, FaClockRotateLeft, FaUser, FaRightFromBracket, FaMoon, FaSun, FaBars, FaXmark, FaNotesMedical, FaCoins, FaPlaneDeparture } from 'react-icons/fa6';
 import { useAuth } from '../../context/AuthContext';
-import { isAdmin, ROLE_LABEL } from '../../lib/roles';
+import { isAdmin, can, ROLE_LABEL } from '../../lib/roles';
 import Logo from '../../components/Logo';
 
 const NAV = [
-  { to: '/', label: 'Dashboard', icon: FaGauge, end: true },
-  { to: '/migrams', label: 'MiGRAMS forms', icon: FaPassport },
-  { to: '/reports', label: 'Malaysia Report', icon: FaNotesMedical },
+  { to: '/', label: 'Dashboard', icon: FaGauge, end: true, module: 'migrams' }, // its numbers are MiGRAMS forms
+  { to: '/migrams', label: 'MiGRAMS forms', icon: FaPassport, module: 'migrams' },
+  { to: '/reports', label: 'Malaysia Report', icon: FaNotesMedical, module: 'reports' },
+  { to: '/wafid', label: 'Wafid booking', icon: FaPlaneDeparture, module: 'wafid' },
   { to: '/users', label: 'Users', icon: FaUsers, admin: true },
   { to: '/activity', label: 'Activity log', icon: FaClockRotateLeft, admin: true },
   { to: '/profile', label: 'My profile', icon: FaUser },
@@ -43,7 +44,8 @@ export default function Layout() {
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [pathname]);
 
-  const items = NAV.filter((n) => !n.admin || isAdmin(user));
+  // Only what this user may use (an admin gives each user their parts on the Users page)
+  const items = NAV.filter((n) => (!n.admin || isAdmin(user)) && (!n.module || can(user, n.module)));
 
   const sidebar = (
     <div className="sidebar-surface flex h-full flex-col text-white">
@@ -53,14 +55,16 @@ export default function Layout() {
           <FaXmark />
         </button>
       </div>
-      <div className="px-4">
-        <button
-          className="btn w-full border-0 bg-gradient-to-r from-cyan-400 to-teal-300 font-semibold text-cyan-950 shadow-lg shadow-cyan-500/20 hover:brightness-105"
-          onClick={() => navigate('/migrams/new')}
-        >
-          <FaPlus /> New MiGRAMS form
-        </button>
-      </div>
+      {can(user, 'migrams') && (
+        <div className="px-4">
+          <button
+            className="btn w-full border-0 bg-gradient-to-r from-cyan-400 to-teal-300 font-semibold text-cyan-950 shadow-lg shadow-cyan-500/20 hover:brightness-105"
+            onClick={() => navigate('/migrams/new')}
+          >
+            <FaPlus /> New MiGRAMS form
+          </button>
+          </div>
+      )}
       <nav className="mt-6 flex-1 space-y-1 px-3">
         {items.map(({ to, label, icon: Icon, end }) => (
           <NavLink

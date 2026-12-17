@@ -5,17 +5,18 @@ import { protect, adminOnly } from '../middleware/auth.js';
 import { asyncHandler, HttpError } from '../utils/helpers.js';
 import { checkPassword } from '../utils/password.js';
 import { logActivity } from '../utils/activity.js';
+import { MODULES, userModules, cleanModules, moduleLabel } from '../utils/modules.js';
 
 const router = Router();
 router.use(protect, adminOnly);
 
-const out = (u) => ({ _id: u._id, name: u.name, email: u.email, role: u.role, active: u.active, credits: u.credits || 0, createdAt: u.createdAt });
+const out = (u) => ({ _id: u._id, name: u.name, email: u.email, role: u.role, active: u.active, credits: u.credits || 0, modules: userModules(u), createdAt: u.createdAt });
 
 router.get(
   '/',
   asyncHandler(async (_req, res) => {
     const users = await User.find().sort({ createdAt: 1 }).lean();
-    res.json({ users: users.map(out) });
+    res.json({ users: users.map(out), modules: MODULES });
   })
 );
 
@@ -29,8 +30,10 @@ router.post(
     if (!name || !email) throw new HttpError(400, 'Name and email are required');
     if (!/^\S+@\S+\.\S+$/.test(email)) throw new HttpError(400, 'Email looks wrong');
     checkPassword(password, { email, name });
-    const user = await User.create({ name, email, role, password });
-    logActivity(req, 'user.create', { type: 'user', id: user._id, label: email }, `Role: ${role}`);
+    // A new user gets what the admin ticked (everything if nothing was sent)
+    const modules = cleanModules(req.body.modules) ?? MODULES.map((m) => m.key);
+    const user = await User.create({ name, email, role, password, modules });
+    logActivity(req, 'user.create', { type: 'user', id: user._id, label: email }, `Role: ${role} · Can use: ${modules.map(moduleLabel).join(', ') || 'nothing'}`);
     res.status(201).json({ user: out(user) });
   })
 );
@@ -66,6 +69,15 @@ router.put(
     }
     if (role !== user.role) changes.push(`Role: ${user.role} → ${role}`);
     if (active !== user.active) changes.push(active ? 'Turned on' : 'Turned off');
+    const modules = cleanModules(req.body.modules);
+    if (modules) {
+      const before = userModules(user);
+      const added = modules.filter((k) => !before.includes(k));
+      const removed = before.filter((k) => !modules.includes(k));
+      if (added.length) changes.push(`Can now use: ${added.map(moduleLabel).join(', ')}`);
+      if (removed.length) changes.push(`No longer: ${removed.map(moduleLabel).join(', ')}`);
+      user.modules = modules;
+    }
     user.role = role;
     user.active = active;
     if (req.body.password) {

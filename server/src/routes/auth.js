@@ -5,6 +5,7 @@ import { protect, signToken } from '../middleware/auth.js';
 import { asyncHandler, HttpError } from '../utils/helpers.js';
 import { checkPassword } from '../utils/password.js';
 import { logActivity } from '../utils/activity.js';
+import { userModules } from '../utils/modules.js';
 
 const router = Router();
 
@@ -17,7 +18,7 @@ const loginLimiter = rateLimit({
   message: { message: 'Too many failed attempts, try again in 15 minutes' },
 });
 
-export const publicUser = (u) => ({ id: u._id, name: u.name, email: u.email, role: u.role, credits: u.credits || 0, agency: u.agency || {}, reportAgency: u.reportAgency || {} });
+export const publicUser = (u) => ({ id: u._id, name: u.name, email: u.email, role: u.role, credits: u.credits || 0, agency: u.agency || {}, reportAgency: u.reportAgency || {}, wafid: u.wafid || {}, modules: userModules(u) });
 
 router.post(
   '/login',
@@ -79,6 +80,30 @@ router.put(
     if (!agency.name) throw new HttpError(400, 'Agency name is required');
     const user = await User.findByIdAndUpdate(req.user._id, { $set: { agency } }, { new: true });
     logActivity(req, 'auth.agency', { type: 'user', id: user._id, label: user.email }, `${agency.name} · ${agency.regNo} · ${agency.inCharge} · ${agency.contact}`);
+    res.json({ user: publicUser(user) });
+  })
+);
+
+// My Wafid booking settings: country, city, country travelling to, email and phone for every candidate
+router.put(
+  '/me/wafid',
+  protect,
+  asyncHandler(async (req, res) => {
+    const s = (v, max) => String(v ?? '').trim().slice(0, max);
+    const wafid = {
+      country: s(req.body.country, 10).toUpperCase(),
+      city: s(req.body.city, 10),
+      traveledCountry: s(req.body.traveledCountry, 10).toUpperCase(),
+      email: s(req.body.email, 320).toLowerCase(),
+      phone: String(req.body.phone ?? '').replace(/[^\d+]/g, '').slice(0, 14),
+    };
+    if (!/^[A-Z]{2,4}$/.test(wafid.country)) throw new HttpError(400, 'Choose the country');
+    if (!/^\d{1,6}$/.test(wafid.city)) throw new HttpError(400, 'Choose the city');
+    if (!/^[A-Z]{2,4}$/.test(wafid.traveledCountry)) throw new HttpError(400, 'Choose the country travelling to');
+    if (wafid.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(wafid.email)) throw new HttpError(400, 'The email is not valid');
+    if (wafid.phone && !/^\+?\d{6,13}$/.test(wafid.phone)) throw new HttpError(400, 'The phone number is not valid');
+    const user = await User.findByIdAndUpdate(req.user._id, { $set: { wafid } }, { new: true });
+    logActivity(req, 'auth.wafid', { type: 'user', id: user._id, label: user.email }, `${wafid.country} · ${wafid.city} → ${wafid.traveledCountry} · ${wafid.email} · ${wafid.phone}`);
     res.json({ user: publicUser(user) });
   })
 );

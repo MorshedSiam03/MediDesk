@@ -5,3 +5,8 @@ dist
 
 .vercel
 .env*
+
+# Made by scripts/build-wafid-extension.mjs on every build
+public/medidesk-wafid-extension.zip
+public/wafid-fill.js
+public/wafid-fill-bm.js

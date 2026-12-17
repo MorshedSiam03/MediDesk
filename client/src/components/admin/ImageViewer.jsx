@@ -12,8 +12,9 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
  *   urls      : page images (object URLs)
  *   onRescan  : (rotations[]) => void — scan again as rotated (shows a button when given)
  *   busy      : scan running (rescan button disabled)
+ *   boxClass  : the image box's size (optional)
  */
-export default function ImageViewer({ urls, onRescan, busy = false }) {
+export default function ImageViewer({ urls, onRescan, busy = false, boxClass = 'h-[28rem] lg:h-[max(28rem,calc(100vh-20rem))]' }) {
   const [page, setPage] = useState(0);
   const [rots, setRots] = useState(() => urls.map(() => 0));
   const [view, setView] = useState({ z: 1, x: 0, y: 0 });
@@ -142,7 +143,7 @@ export default function ImageViewer({ urls, onRescan, busy = false }) {
       <div
         ref={boxRef}
         className={`relative touch-none select-none overflow-hidden bg-[repeating-conic-gradient(rgb(0_0_0/0.04)_0_25%,transparent_0_50%)] bg-[length:16px_16px] ${
-          full ? 'flex-1 rounded-2xl' : 'h-[28rem] rounded-2xl border border-base-300 lg:h-[max(28rem,calc(100vh-20rem))]'
+          full ? 'flex-1 rounded-2xl' : `rounded-2xl border border-base-300 ${boxClass}`
         } ${view.z > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in'}`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}

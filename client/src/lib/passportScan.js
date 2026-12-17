@@ -108,13 +108,20 @@ export function parseMRZ(text) {
     sex: { M: 'Male', F: 'Female' }[l2[20]] || '',
     expiryDate: mrzDate(l2.slice(21, 27), true),
     name: parseName(l1),
+    ...splitName(l1),
   };
   return result;
 }
 
 /** Line 1 (P<BGDSURNAME<<GIVEN<NAMES<<<<) -> "GIVEN NAMES SURNAME" */
 function parseName(l1) {
-  if (!l1) return '';
+  const n = splitName(l1);
+  return [n.givenNames, n.surname].filter(Boolean).join(' ');
+}
+
+/** Line 1 -> { surname, givenNames }: the passport's own split (the Wafid booking needs them apart) */
+function splitName(l1) {
+  if (!l1) return {};
   let body = l1.slice(l1.indexOf('P') + 5); // the name starts after "P<BGD"
   // The end is '<<<<' filler; OCR sometimes reads '<' as K/L. The trailing part that starts with '<'
   // and is made only of <,K,L is filler — cut it off.
@@ -124,7 +131,7 @@ function parseName(l1) {
   if (fillerAt > 0) body = body.slice(0, fillerAt);
   const [surname = '', ...given] = body.split('<<');
   const tidy = (s) => s.replace(/</g, ' ').replace(/\s+/g, ' ').trim();
-  return [tidy(given.join(' ')), tidy(surname)].filter(Boolean).join(' ');
+  return { surname: tidy(surname), givenNames: tidy(given.join(' ')) };
 }
 
 /* ---------------- Image -> OCR ---------------- */

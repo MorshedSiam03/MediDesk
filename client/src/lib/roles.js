@@ -7,4 +7,13 @@ export const isSuper = isAdmin;
 // Users (staff role) spend 1 credit for each new MiGRAMS form / Malaysia report; admins need none
 export const hasCredit = (user) => isAdmin(user) || (user?.credits || 0) > 0;
 
+// The parts an admin gives each user (the server's list: Users page). An admin has all of them.
+export const can = (user, module) => isAdmin(user) || !Array.isArray(user?.modules) || user.modules.includes(module);
+// Where each part lives, in menu order (the first one a user has is their start page if they have no MiGRAMS)
+export const MODULE_HOME = [
+  ['migrams', '/migrams'],
+  ['reports', '/reports'],
+  ['wafid', '/wafid'],
+];
+
 export const ROLE_LABEL = { admin: 'Admin', staff: 'User' };

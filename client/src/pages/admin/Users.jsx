@@ -7,11 +7,12 @@ import { ROLE_LABEL } from '../../lib/roles';
 import { PageHeader, Modal, Field } from '../../components/admin/ui';
 import { ListSkeleton, LoadError } from '../../components/Skeleton';
 
-const blank = { name: '', email: '', role: 'staff', password: '', active: true };
+const blank = { name: '', email: '', role: 'staff', password: '', active: true, modules: null }; // modules null: all (filled in when the modal opens)
 
 export default function Users() {
   const { user: me } = useAuth();
   const [users, setUsers] = useState(null);
+  const [modules, setModules] = useState([]); // [{ key, label }]: the parts a user can be given
   const [error, setError] = useState(null);
   const [modal, setModal] = useState(null); // { mode: 'add' | 'edit', id, form }
   const [credit, setCredit] = useState(null); // { user, mode: 'add' | 'remove', amount } — the "Credits" window
@@ -22,7 +23,10 @@ export default function Users() {
     setError(null);
     api
       .get('/users')
-      .then((r) => setUsers(r.data.users))
+      .then((r) => {
+        setUsers(r.data.users);
+        setModules(r.data.modules || []);
+      })
       .catch(setError);
   };
   useEffect(load, []);
@@ -33,7 +37,7 @@ export default function Users() {
     try {
       const f = modal.form;
       if (modal.mode === 'add') await api.post('/users', f);
-      else await api.put(`/users/${modal.id}`, { name: f.name, role: f.role, active: f.active, ...(f.password && { password: f.password }) });
+      else await api.put(`/users/${modal.id}`, { name: f.name, role: f.role, active: f.active, modules: f.modules, ...(f.password && { password: f.password }) });
       toast.success('Saved');
       setModal(null);
       load();
@@ -99,7 +103,7 @@ export default function Users() {
   return (
     <div>
       <PageHeader title="Users" sub="Who can sign in to MediDesk">
-        <button className="btn btn-primary" onClick={() => setModal({ mode: 'add', form: blank })}>
+        <button className="btn btn-primary" onClick={() => setModal({ mode: 'add', form: { ...blank, modules: modules.map((m) => m.key) } })}>
           <FaPlus /> Add user
         </button>
       </PageHeader>
@@ -130,6 +134,15 @@ export default function Users() {
                       </span>
                     )}
                   </div>
+                  {u.role !== 'admin' && (
+                    <div className="mt-2 flex flex-wrap gap-1">
+                      {modules.map((m) => (
+                        <span key={m.key} className={`badge badge-sm ${u.modules?.includes(m.key) ? 'badge-soft badge-primary' : 'badge-ghost text-base-content/35 line-through'}`}>
+                          {m.label}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
               {String(u._id) !== String(me?.id) && (
@@ -250,6 +263,32 @@ export default function Users() {
                 <option value="admin">Admin — everything: all forms and reports, users, deleting, activity log</option>
               </select>
             </Field>
+            {f.role === 'admin' ? (
+              <p className="rounded-2xl bg-base-200/60 px-3 py-2 text-sm text-base-content/65">An admin can use every part of MediDesk.</p>
+            ) : (
+              <div className="grid gap-2">
+                <span className="text-sm font-medium text-base-content/75">Can use</span>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {modules.map((m) => {
+                    const on = f.modules?.includes(m.key);
+                    return (
+                      <label key={m.key} className={`flex cursor-pointer items-center gap-3 rounded-2xl border px-3 py-2.5 text-sm transition-colors ${on ? 'border-primary/40 bg-primary/5' : 'border-base-300'}`}>
+                        <input
+                          type="checkbox"
+                          className="checkbox checkbox-primary checkbox-sm"
+                          checked={Boolean(on)}
+                          onChange={(e) =>
+                            setModal({ ...modal, form: { ...f, modules: e.target.checked ? [...(f.modules || []), m.key] : (f.modules || []).filter((k) => k !== m.key) } })
+                          }
+                        />
+                        <span className="font-medium">{m.label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+                {!f.modules?.length && <p className="text-xs text-warning">Nothing ticked: this user can sign in but cannot use any part.</p>}
+              </div>
+            )}
             <Field label={modal.mode === 'add' ? 'Password' : 'New password (leave empty to keep it)'}>
               <input className="input w-full" type="text" required={modal.mode === 'add'} minLength={8} value={f.password} onChange={setF('password')} placeholder="At least 8 characters" />
             </Field>

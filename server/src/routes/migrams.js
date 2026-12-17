@@ -6,10 +6,11 @@ import { logActivity, diffFields } from '../utils/activity.js';
 import { spendCredit } from '../utils/credits.js';
 import { rememberAgency } from '../utils/agency.js';
 import { buildFwiPdf, FWI_FIELDS } from '../utils/fwiPdf.js';
+import { needModule } from '../utils/modules.js';
 import { geminiEnabled, readPassportWithGemini } from '../utils/geminiPassport.js';
 
 const router = Router();
-router.use(protect);
+router.use(protect, needModule('migrams'));
 
 const LABELS = {
   agencyName: 'Agency',

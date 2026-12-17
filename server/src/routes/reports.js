@@ -9,10 +9,11 @@ import { spendCredit } from '../utils/credits.js';
 import { rememberAgency } from '../utils/agency.js';
 import { buildMedicalReportPdf, DISEASE_KEYS } from '../utils/medicalReportPdf.js';
 import { bdParts } from '../utils/bdTime.js';
+import { needModule } from '../utils/modules.js';
 
 // Malaysia medical report — SAMPLE COPY in the clinic's own design (see utils/medicalReportPdf.js)
 const router = Router();
-router.use(protect);
+router.use(protect, needModule('reports'));
 
 const TEXT_FIELDS = [
   'mcRefNo',
