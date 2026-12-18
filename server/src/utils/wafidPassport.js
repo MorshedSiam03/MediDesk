@@ -1,9 +1,9 @@
 // Wafid booking: reads only what Wafid's booking form needs from the passport's data page, with Google
-// Gemini (vision). Separate from the MiGRAMS reader (geminiPassport.js): nothing here is shared with it.
+// Gemini (vision). Separate from the MiGRAMS reader (geminiPassport.js): only the Gemini call (gemini.js) is shared.
 // Does nothing without GEMINI_API_KEY (the client then reads the MRZ in the browser).
 
-const MODEL = () => process.env.GEMINI_MODEL || 'gemini-flash-lite-latest';
-export const wafidAiEnabled = () => Boolean(process.env.GEMINI_API_KEY);
+import { askGeminiJson, geminiKeySet } from './gemini.js';
+export const wafidAiEnabled = geminiKeySet;
 
 const FIELDS = {
   surname: 'The "Surname" field exactly as printed, e.g. "RAHIM"',
@@ -123,26 +123,5 @@ export function toCandidate(r) {
  * -> { candidate, verified }   (throws on error: err.status 429 = limit reached)
  */
 export async function readWafidPassport(images) {
-  const schema = { type: 'OBJECT', properties: Object.fromEntries(Object.keys(FIELDS).map((k) => [k, { type: 'STRING' }])) };
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL()}:generateContent`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: PROMPT }, ...images.map((i) => ({ inline_data: { mime_type: i.mimeType, data: i.data } }))] }],
-      generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: schema },
-    }),
-    signal: AbortSignal.timeout(90_000),
-  });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const err = new Error(body?.error?.message || `Gemini error ${res.status}`);
-    err.status = res.status;
-    throw err;
-  }
-  const text = body?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
-  try {
-    return toCandidate(JSON.parse(text));
-  } catch {
-    throw new Error('Gemini did not return the passport details');
-  }
+  return toCandidate(await askGeminiJson(PROMPT, images, Object.keys(FIELDS), 'wafid scan'));
 }

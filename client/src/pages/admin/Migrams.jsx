@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { FaPlus, FaMagnifyingGlass, FaFilePdf, FaPen, FaPassport } from 'react-icons/fa6';
+import { FaPlus, FaMagnifyingGlass, FaFilePdf, FaPen, FaPassport, FaEye } from 'react-icons/fa6';
 import api, { errMsg } from '../../lib/api';
 import { fmtDate } from '../../lib/format';
-import { downloadMigramsPdf } from '../../lib/migrams';
+import { downloadMigramsPdf, viewMigramsPdf } from '../../lib/migrams';
 import { PageHeader, Empty, Pagination } from '../../components/admin/ui';
 import { ListSkeleton } from '../../components/Skeleton';
 
@@ -36,10 +36,10 @@ export default function Migrams() {
     };
   }, [search, page]);
 
-  const download = async (f) => {
-    setBusyId(f._id);
+  const download = async (f, view = false) => {
+    setBusyId(f._id + (view ? ':view' : ''));
     try {
-      await downloadMigramsPdf(f);
+      await (view ? viewMigramsPdf : downloadMigramsPdf)(f);
     } catch (e) {
       toast.error(errMsg(e));
     } finally {
@@ -105,7 +105,10 @@ export default function Migrams() {
                       </td>
                       <td>
                         <div className="flex justify-end gap-1">
-                          <button className="btn btn-sm btn-primary" onClick={() => download(f)} disabled={busyId === f._id}>
+                          <button className="btn btn-sm btn-ghost" onClick={() => download(f, true)} disabled={!!busyId} aria-label="View PDF" title="View PDF">
+                    {busyId === f._id + ':view' ? <span className="loading loading-spinner loading-xs" /> : <FaEye />} View
+                  </button>
+                  <button className="btn btn-sm btn-primary" onClick={() => download(f)} disabled={!!busyId}>
                             {busyId === f._id ? <span className="loading loading-spinner loading-xs" /> : <FaFilePdf />} PDF
                           </button>
                           <Link to={`/migrams/${f._id}`} className="btn btn-sm btn-ghost" aria-label="Edit">
@@ -132,7 +135,10 @@ export default function Migrams() {
                       {f.passportNumber} · {fmtDate(f.createdAt)}
                     </p>
                   </Link>
-                  <button className="btn btn-sm btn-primary" onClick={() => download(f)} disabled={busyId === f._id}>
+                  <button className="btn btn-sm btn-ghost" onClick={() => download(f, true)} disabled={!!busyId} aria-label="View PDF" title="View PDF">
+                    {busyId === f._id + ':view' ? <span className="loading loading-spinner loading-xs" /> : <FaEye />} View
+                  </button>
+                  <button className="btn btn-sm btn-primary" onClick={() => download(f)} disabled={!!busyId}>
                     {busyId === f._id ? <span className="loading loading-spinner loading-xs" /> : <FaFilePdf />} PDF
                   </button>
                 </li>

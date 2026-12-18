@@ -2,9 +2,9 @@
 // Does nothing without GEMINI_API_KEY (the client then runs the browser Tesseract OCR).
 // Free key: https://aistudio.google.com/apikey  (on the free tier Google may use the data to improve its products)
 
-// Lite: answers in 1-2 seconds on the free tier; "gemini-flash-latest" took 1-2+ minutes there (queue)
-const MODEL = () => process.env.GEMINI_MODEL || 'gemini-flash-lite-latest';
-export const geminiEnabled = () => Boolean(process.env.GEMINI_API_KEY);
+import { askGeminiJson, geminiKeySet } from './gemini.js';
+
+export const geminiEnabled = geminiKeySet;
 
 const FIELDS = {
   name: 'Full name as printed on the data page (given names then surname), e.g. "MD ABDUR RAHIM"',
@@ -92,28 +92,5 @@ function toForm(r) {
  * -> { form, verified }   (throws on error: err.status 429 = limit reached)
  */
 export async function readPassportWithGemini(images) {
-  const schema = { type: 'OBJECT', properties: Object.fromEntries(Object.keys(FIELDS).map((k) => [k, { type: 'STRING' }])) };
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL()}:generateContent`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: PROMPT }, ...images.map((i) => ({ inline_data: { mime_type: i.mimeType, data: i.data } }))] }],
-      generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: schema },
-    }),
-    signal: AbortSignal.timeout(90_000),
-  });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const err = new Error(body?.error?.message || `Gemini error ${res.status}`);
-    err.status = res.status;
-    throw err;
-  }
-  const text = body?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
-  let parsed;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    throw new Error('Gemini did not return the passport details');
-  }
-  return toForm(parsed);
+  return toForm(await askGeminiJson(PROMPT, images, Object.keys(FIELDS), 'migrams scan'));
 }

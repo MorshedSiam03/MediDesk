@@ -88,6 +88,21 @@ export async function downloadMigramsPdf(form) {
   saveBlob(new Blob([blob], { type: 'application/pdf' }), pdfName(form));
 }
 
+/** A saved form's PDF in a new tab, to look at without downloading (the tab opens right on click, or the popup is blocked) */
+export async function viewMigramsPdf(form) {
+  const win = window.open('', '_blank');
+  try {
+    const blob = await getPrivateFile(`/migrams/${form._id}/pdf`);
+    const url = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
+    if (win) win.location.href = url;
+    else saveBlob(blob, pdfName(form));
+    setTimeout(() => URL.revokeObjectURL(url), 120_000);
+  } catch (e) {
+    win?.close();
+    throw e;
+  }
+}
+
 /** PDF of an unsaved form in a new tab (the tab must open right on click, or the popup is blocked) */
 export async function previewMigramsPdf(form) {
   const win = window.open('', '_blank');
