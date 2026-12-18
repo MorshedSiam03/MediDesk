@@ -2,6 +2,9 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
+import { LazyMotion, MotionConfig } from 'framer-motion';
+
+const loadMotion = () => import('./lib/motionFeatures').then((r) => r.default);
 import { AuthProvider } from './context/AuthContext';
 import App from './App';
 import './index.css';
@@ -16,6 +19,10 @@ try {
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
+    {/* reducedMotion="user": no movement for people who turned on "reduce motion" on their device */}
+    <MotionConfig reducedMotion="user">
+    {/* Only the animation parts the app uses (layout animations included): keeps the download small */}
+    <LazyMotion features={loadMotion} strict>
     <BrowserRouter>
       <AuthProvider>
         <App />
@@ -25,5 +32,7 @@ createRoot(document.getElementById('root')).render(
         />
       </AuthProvider>
     </BrowserRouter>
+    </LazyMotion>
+    </MotionConfig>
   </StrictMode>
 );

@@ -32,21 +32,27 @@ const origins = [
 const loader = `// MediDesk Wafid: fills the booking form when MediDesk opens this page.
 // Loads the newest fill code from MediDesk (so it updates by itself); runs its own copy if it cannot.
 (function () {
-  var H = '#medidesk=', ALLOW = ${JSON.stringify(origins)}, src = '';
-  var sent = null;
-  try { sent = JSON.parse(sessionStorage.getItem('mdWafidSent') || 'null'); } catch (e) {}
-  if (location.hash.indexOf(H) !== 0 && !sent) return; // not opened from MediDesk
-  if (sent) src = sent.src || '';
-  try { src = JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(H.length).replace(/-/g, '+').replace(/_/g, '/'))))).src || ''; } catch (e) {}
-  var own = function () { (${FILL_SOURCE})(true); };
-  if (ALLOW.indexOf(src) < 0) return own();
-  var s = document.createElement('script');
-  s.src = src + '/wafid-fill.js?t=' + Date.now();
-  s.onerror = own;
-  document.documentElement.appendChild(s);
-  // Not there in 5 s (slow or blocked): run our own copy. Only one of them fills: the first takes the
-  // details out of the link, and the other then finds none and stops.
-  setTimeout(own, 5000);
+  var H = '#medidesk=', ALLOW = ${JSON.stringify(origins)};
+  var go = function () {
+    var src = '', sent = null;
+    try { sent = JSON.parse(sessionStorage.getItem('mdWafidSent') || 'null'); } catch (e) {}
+    if (location.hash.indexOf(H) !== 0 && !sent) return; // not opened from MediDesk
+    if (sent) src = sent.src || '';
+    try { src = JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(H.length).replace(/-/g, '+').replace(/_/g, '/'))))).src || ''; } catch (e) {}
+    var own = function () { (${FILL_SOURCE})(true); };
+    if (ALLOW.indexOf(src) < 0) return own();
+    var s = document.createElement('script');
+    s.src = src + '/wafid-fill.js?t=' + Date.now();
+    s.onerror = own;
+    document.documentElement.appendChild(s);
+    // Not there in 5 s (slow or blocked): run our own copy. Only one of them fills: the first takes the
+    // details out of the link, and the other then finds none and stops.
+    setTimeout(own, 5000);
+  };
+  go();
+  // A page the extension opened ahead of time (Wafid's page takes about 7 s to come): the details arrive
+  // later, as a new #medidesk=... on the same page
+  window.addEventListener('hashchange', function () { if (location.hash.indexOf(H) === 0) go(); });
 })();
 `;
 
@@ -73,11 +79,12 @@ const bridgeMd = `// MediDesk Wafid: lets MediDesk save a candidate on Wafid in 
     ping = setInterval(function () { try { port && port.postMessage({ type: 'ping' }); } catch (e) {} }, 20000);
   };
   window.addEventListener('message', function (e) {
-    var j = e.source === window && e.data && e.data.mdWafidJob;
-    if (!j) return;
+    var d = e.source === window && e.data, j = d && d.mdWafidJob, warm = d && d.mdWafidWarm;
+    if (!j && !warm) return;
     // A copy left from before the extension was reloaded can no longer reach it: the new copy answers
     try { if (!port) connect(); } catch (x) { return; }
-    port.postMessage({ type: 'start', job: String(j.job || ''), url: String(j.url || '') });
+    if (warm) port.postMessage({ type: 'warm', url: String(warm.url || '') });
+    else port.postMessage({ type: 'start', job: String(j.job || ''), url: String(j.url || '') });
   });
 })();
 `;
@@ -96,6 +103,46 @@ const background = `// MediDesk Wafid: saves candidates on Wafid in a minimized 
 var WAFID = new RegExp('^https://(www[.])?wafid[.]com/');
 var PAY = new RegExp('/appointment/[^/]+/pay/?$');
 var jobs = new Map(); // Wafid tab id -> job
+// Wafid's booking page takes about 7 s to come. MediDesk asks for one ahead of time (when a candidate has a
+// passport number), and "Create Pay Link" then only fills it: { tabId, winId, url, at, ready, onReady }
+var warm = null;
+var WARM_MAX = 10 * 60 * 1000; // older than this: Wafid's form may have expired, open a new one
+var ports = new Set();
+var dropWarm = function (close) {
+  if (!warm) return;
+  var w = warm;
+  warm = null;
+  clearTimeout(w.timer);
+  if (close) chrome.windows.remove(w.winId).catch(function () {});
+};
+var openWin = async function (url) {
+  try { return await chrome.windows.create({ url: url, state: 'minimized' }); }
+  catch (e) { return await chrome.windows.create({ url: url, focused: false }); }
+};
+var openWarm = async function (url) {
+  if (!WAFID.test(url)) return;
+  url = url.split('#')[0];
+  if (warm && warm.url === url && Date.now() - warm.at < WARM_MAX - 60000) return; // one is ready
+  dropWarm(true);
+  var w = { url: url, at: Date.now(), ready: false };
+  warm = w;
+  try { var win = await openWin(url); } catch (e) { if (warm === w) warm = null; return; }
+  w.winId = win.id;
+  w.tabId = win.tabs && win.tabs[0] && win.tabs[0].id;
+  w.timer = setTimeout(function () { if (warm === w) dropWarm(true); }, WARM_MAX);
+  if (warm !== w) chrome.windows.remove(win.id).catch(function () {}); // replaced meanwhile
+};
+// The ready page, for a job: the tab, still on Wafid, and not too old; else null (a new window is opened)
+var takeWarm = async function (url) {
+  var w = warm;
+  if (!w || !w.tabId || w.url !== url.split('#')[0] || Date.now() - w.at > WARM_MAX) return null;
+  warm = null;
+  clearTimeout(w.timer);
+  try { var t = await chrome.tabs.get(w.tabId); if (!WAFID.test(t.url || t.pendingUrl || '')) throw 0; }
+  catch (e) { chrome.windows.remove(w.winId).catch(function () {}); return null; }
+  if (t.status === 'complete') w.ready = true; // it may have finished loading just now
+  return w;
+};
 var MD = ${JSON.stringify(MD_MATCHES)};
 
 // Installed or reloaded: Chrome does not add content scripts to tabs already open, so add the bridge to
@@ -110,23 +157,34 @@ chrome.runtime.onInstalled.addListener(function () {
 
 chrome.runtime.onConnect.addListener(function (port) {
   if (port.name !== 'md-wafid') return;
+  ports.add(port);
+  // MediDesk closed (no page of it left): the page kept ready is not needed
+  port.onDisconnect.addListener(function () { ports.delete(port); if (!ports.size) dropWarm(true); });
   port.onMessage.addListener(async function (m) {
+    if (m && m.type === 'warm') return openWarm(m.url);
     if (!m || m.type !== 'start') return;
     var send = function (r) { try { port.postMessage(Object.assign({ type: 'done', job: m.job }, r)); } catch (e) {} };
     if (!WAFID.test(m.url)) return send({ ok: false, msg: 'Not a Wafid link.' });
-    var win;
-    try { win = await chrome.windows.create({ url: m.url, state: 'minimized' }); }
-    catch (e) {
-      try { win = await chrome.windows.create({ url: m.url, focused: false }); }
+    var win, tabId, ready = await takeWarm(m.url);
+    if (ready) {
+      // The page is already open: give it the details (the same page, a new #medidesk=...); still loading: when it is done
+      win = { id: ready.winId };
+      tabId = ready.tabId;
+      var fill = function () { chrome.tabs.update(tabId, { url: m.url }).catch(function () {}); };
+      if (ready.ready) fill(); else ready.onReady = fill;
+      pending.set(tabId, ready);
+    } else {
+      try { win = await openWin(m.url); }
       catch (e2) { return send({ ok: false, msg: 'Could not open Wafid: ' + e2.message }); }
+      tabId = win.tabs && win.tabs[0] && win.tabs[0].id;
     }
-    var tabId = win.tabs && win.tabs[0] && win.tabs[0].id;
     var job = { id: m.job, done: false };
     job.finish = function (r) {
       if (job.done) return;
       job.done = true;
       clearTimeout(job.timer);
       jobs.delete(tabId);
+      pending.delete(tabId);
       send(r);
       chrome.windows.remove(win.id).catch(function () {});
     };
@@ -140,11 +198,19 @@ chrome.runtime.onConnect.addListener(function (port) {
 var payLink = function (url) {
   try { var u = new URL(url); return PAY.test(u.pathname) ? u.origin + u.pathname : ''; } catch (e) { return ''; }
 };
+// Pages opened ahead of time that a job is waiting for (still loading)
+var pending = new Map();
 chrome.tabs.onUpdated.addListener(function (tabId, info, tab) {
+  if (info.status === 'complete') {
+    if (warm && warm.tabId === tabId) warm.ready = true;
+    var p = pending.get(tabId);
+    if (p && p.onReady) { var go = p.onReady; p.onReady = null; go(); }
+  }
   var job = jobs.get(tabId), link = job && payLink(info.url || tab.url || '');
   if (link) job.finish({ ok: true, link: link });
 });
 chrome.tabs.onRemoved.addListener(function (tabId) {
+  if (warm && warm.tabId === tabId) dropWarm(false);
   var job = jobs.get(tabId);
   if (job) job.finish({ ok: false, msg: 'The Wafid window was closed.' });
 });

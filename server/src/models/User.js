@@ -38,6 +38,8 @@ const userSchema = new mongoose.Schema(
     modules: { type: [String], default: undefined },
     // Changing the password logs out every device: tokens issued before this moment stop working
     passwordChangedAt: { type: Date, default: null },
+    // "Log out on all devices" adds 1: tokens made with an older number stop working
+    sessionVersion: { type: Number, default: 0 },
   },
   { timestamps: true }
 );

@@ -41,7 +41,7 @@ import { bdToday } from '../../lib/format';
 import { DetailSkeleton } from '../../components/Skeleton';
 import PassportScanBox from '../../components/admin/PassportScanBox';
 import { Cap, F, Segmented, Card } from '../../components/admin/FormBits';
-import { Modal } from '../../components/admin/ui';
+import { AnimatedModal } from '../../components/admin/ui';
 import PdfPage from '../../components/admin/PdfPage';
 import { useAuth } from '../../context/AuthContext';
 import { isAdmin } from '../../lib/roles';
@@ -328,7 +328,7 @@ function SettingsModal({ open, onClose, settings, onSaved }) {
   };
 
   return (
-    <Modal open={open} onClose={onClose} title="Report settings — your clinic" wide>
+    <AnimatedModal open={open} onClose={onClose} title="Report settings — your clinic" wide>
       <div className="grid gap-4 sm:grid-cols-2">
         <F label="Clinic name" hint="For your records (not printed on the report)" className="sm:col-span-2">
           <Cap value={s.clinicName || ''} onChange={set('clinicName')} />
@@ -387,7 +387,7 @@ function SettingsModal({ open, onClose, settings, onSaved }) {
           {busy ? <span className="loading loading-spinner loading-xs" /> : <FaFloppyDisk />} Save settings
         </button>
       </div>
-    </Modal>
+    </AnimatedModal>
   );
 }
 

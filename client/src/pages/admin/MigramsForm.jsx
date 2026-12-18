@@ -24,7 +24,7 @@ import { DetailSkeleton } from '../../components/Skeleton';
 import PassportScanBox from '../../components/admin/PassportScanBox';
 import { Cap, F, Segmented, Card } from '../../components/admin/FormBits';
 import { useAuth } from '../../context/AuthContext';
-import { Modal } from '../../components/admin/ui';
+import { AnimatedModal } from '../../components/admin/ui';
 import { isSuper } from '../../lib/roles';
 
 const DATE_RE = /^\d{2}\/\d{2}\/\d{4}$/;
@@ -63,7 +63,7 @@ function AgencySettings({ open, onClose, current, isNew, onSaved }) {
     }
   };
   return (
-    <Modal open={open} onClose={onClose} title="Recruitment Agency Information">
+    <AnimatedModal open={open} onClose={onClose} title="Recruitment Agency Information">
       <form onSubmit={save} className="grid gap-4">
         <p className="text-sm text-base-content/70">Section A of the MiGRAMS form. What you save here fills in every new form you make, until you change it again.</p>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -82,7 +82,7 @@ function AgencySettings({ open, onClose, current, isNew, onSaved }) {
           </button>
         </div>
       </form>
-    </Modal>
+    </AnimatedModal>
   );
 }
 

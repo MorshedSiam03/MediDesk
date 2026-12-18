@@ -2,7 +2,8 @@ import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import { asyncHandler, HttpError } from '../utils/helpers.js';
 
-export const signToken = (user) => jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || '7d' });
+// sv = the user's session number: "Log out on all devices" raises it, and older tokens stop working
+export const signToken = (user) => jwt.sign({ id: user._id, sv: user.sessionVersion || 0 }, process.env.JWT_SECRET, { algorithm: 'HS256', expiresIn: process.env.JWT_EXPIRES_IN || '7d' });
 
 /** Logged-in user only: Authorization: Bearer <token> */
 export const protect = asyncHandler(async (req, _res, next) => {
@@ -12,7 +13,8 @@ export const protect = asyncHandler(async (req, _res, next) => {
 
   let payload;
   try {
-    payload = jwt.verify(token, process.env.JWT_SECRET);
+    // Only our own kind of token: a token claiming another algorithm (or "none") is refused
+    payload = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
   } catch {
     throw new HttpError(401, 'Session expired, please log in again');
   }
@@ -21,6 +23,10 @@ export const protect = asyncHandler(async (req, _res, next) => {
   // Password changed after this token was made: log in again
   if (user.passwordChangedAt && payload.iat * 1000 < user.passwordChangedAt.getTime()) {
     throw new HttpError(401, 'Password was changed, please log in again');
+  }
+  // "Log out on all devices": tokens made before it stop working
+  if ((payload.sv || 0) !== (user.sessionVersion || 0)) {
+    throw new HttpError(401, 'You were logged out, please log in again');
   }
   req.user = user;
   next();

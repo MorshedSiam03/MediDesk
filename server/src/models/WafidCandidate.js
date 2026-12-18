@@ -23,11 +23,20 @@ const wafidCandidateSchema = new mongoose.Schema(
     visaType: { type: String, enum: ['wv', 'fv', 'sv', 'hu', ''], default: 'wv' }, // '' (saved before it existed) = Work Visa
     // The booking's payment page on Wafid, after "Create Pay Link"
     payLink: { type: String, trim: true, maxlength: 300, match: [/^(https:\/\/(www\.)?wafid\.com\/\S*)?$/, 'Not a Wafid link'], default: '' },
+    // When the pay link was made (the Wafid booking list is sorted by it), and where for: the Settings then
+    // (Wafid's country code, city id and country travelling to)
+    linkedAt: { type: Date, default: null },
+    // "Create Pay Link" took a credit at this time and no link has come yet (given back if it fails)
+    linkCharge: { type: Date, default: null },
+    linkCountry: { type: String, trim: true, match: [/^([A-Z]{2,3})?$/, 'Country code'], default: '' },
+    linkCity: { type: String, trim: true, match: [/^(\d{1,6})?$/, 'City id'], default: '' },
+    linkTravel: { type: String, trim: true, match: [/^([A-Z]{2,3})?$/, 'Country code'], default: '' },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   },
   { timestamps: true }
 );
 
 wafidCandidateSchema.index({ createdBy: 1, passportNumber: 1 }, { unique: true });
+wafidCandidateSchema.index({ linkedAt: -1 });
 
 export default mongoose.model('WafidCandidate', wafidCandidateSchema);

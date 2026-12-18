@@ -1,5 +1,6 @@
 // Form pieces shared by the MiGRAMS form and the medical report pages
 import { FaWandMagicSparkles, FaCircleCheck } from 'react-icons/fa6';
+import SegmentedToggle from './SegmentedToggle';
 
 /** Input in CAPITALS (the form needs "BLOCK LETTERS"). auto = filled from the passport (needs checking) */
 export function Cap({ value, onChange, className = '', auto = false, ...rest }) {
@@ -31,28 +32,9 @@ export function F({ label, auto, hint, className = '', children }) {
   );
 }
 
-/** Side-by-side buttons (instead of a select): MALE / FEMALE, FATHER / MOTHER / SPOUSE */
+/** Side-by-side buttons (instead of a select): MALE / FEMALE, FATHER / MOTHER / SPOUSE. Pressing the chosen one clears it. */
 export function Segmented({ options, value, onChange, auto }) {
-  return (
-    <div className={`grid gap-1 rounded-field border p-1 ${auto ? 'border-primary/40 bg-primary/5' : 'border-base-300 bg-base-200/60'}`} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
-      {options.map((o) => {
-        const on = value === o;
-        return (
-          <button
-            key={o}
-            type="button"
-            onClick={() => onChange(on ? '' : o)}
-            className={`h-8 rounded-[calc(var(--radius-field)-2px)] px-2 text-xs font-semibold tracking-wide transition-all ${
-              on ? 'bg-primary text-primary-content shadow-sm' : 'text-base-content/60 hover:bg-base-100 hover:text-base-content'
-            }`}
-            aria-pressed={on}
-          >
-            {o}
-          </button>
-        );
-      })}
-    </div>
-  );
+  return <SegmentedToggle options={options} value={value} onChange={onChange} auto={auto} allowEmpty />;
 }
 
 /** One part of the form: letter badge (B, C), title, how many are filled */

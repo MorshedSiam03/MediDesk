@@ -7,7 +7,10 @@ export function errorHandler(err, _req, res, _next) {
   let status = err.status || err.statusCode || 500;
   let message = err.message || 'Server error';
 
-  if (err.type === 'entity.too.large') {
+  if (err.type === 'entity.parse.failed') {
+    status = 400;
+    message = 'The request is not valid JSON';
+  } else if (err.type === 'entity.too.large') {
     status = 413;
     message = 'File is too large';
   } else if (err.name === 'ValidationError') {

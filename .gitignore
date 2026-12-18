@@ -3,3 +3,7 @@ dist
 .env
 .env.local
 *.log
+
+# Local only: server address for deploy, and the security audit (never published)
+deploy/.deploy.env
+security-audit-report.md

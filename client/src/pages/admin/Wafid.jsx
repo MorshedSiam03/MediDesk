@@ -2,34 +2,38 @@ import { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
   FaGear,
-  FaGlobe,
   FaCity,
   FaPlaneDeparture,
   FaEnvelope,
   FaPhone,
   FaMagnifyingGlass,
-  FaFloppyDisk,
   FaArrowUpRightFromSquare,
   FaBookmark,
   FaUser,
   FaIdCard,
   FaCircleInfo,
-  FaRotateLeft,
   FaPuzzlePiece,
-  FaDownload,
-  FaCopy,
   FaCircleCheck,
   FaTriangleExclamation,
-  FaExpand,
   FaCloudArrowUp,
   FaWandMagicSparkles,
+  FaCheck,
+  FaXmark,
+  FaPassport,
+  FaChevronRight,
 } from 'react-icons/fa6';
 import { LuScanLine } from 'react-icons/lu';
+import { AnimatePresence, m as motion, useAnimationControls, useReducedMotion } from 'framer-motion';
+import { DURATION, EASE, modalMorph } from '../../lib/motion';
 import api, { errMsg } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
-import { Modal } from '../../components/admin/ui';
-import { Cap, Segmented } from '../../components/admin/FormBits';
+import { hasCredit, isAdmin } from '../../lib/roles';
+import { AnimatedModal } from '../../components/admin/ui';
+import { Cap } from '../../components/admin/FormBits';
+import SegmentedToggle from '../../components/admin/SegmentedToggle';
+import { DownloadButton, NextButton, PayLinkButton, PayLinkBox } from '../../components/admin/WafidButtons';
 import ImageViewer from '../../components/admin/ImageViewer';
+import { explainWafidError } from '../../lib/wafidErrors';
 import { useWafidScan, SCAN_TYPES } from '../../components/admin/wafidScan';
 import {
   WAFID_COUNTRIES,
@@ -37,7 +41,6 @@ import {
   WAFID_BOOKMARKLET,
   wafidFor,
   countryOf,
-  countryName,
   cityName,
   travelName,
   ageFrom,
@@ -48,11 +51,10 @@ import {
   WAFID_EXT_VERSION,
   canSaveInBackground,
   wafidExtVersion,
+  warmWafid,
   WAFID_PROFESSIONS,
   WAFID_VISAS,
-  visaName,
   professionFor,
-  professionName,
   saveOnWafidInBackground,
 } from '../../lib/wafid';
 
@@ -76,10 +78,13 @@ const EMPTY = {
   nationalId: '',
 };
 // What the passport scan can read (the rest is suggested or comes from the settings)
+const SENSITIVE = ['passportNumber', 'lastName', 'firstName'];
+const SENSITIVE_NAME = { passportNumber: 'passport number', lastName: 'last name', firstName: 'first name' };
 const SCANNABLE = ['firstName', 'lastName', 'dateOfBirth', 'gender', 'passportNumber', 'passportIssueDate', 'passportExpiryDate', 'passportIssuePlace', 'nationalId'];
 
 const GENDERS = { MALE: 'male', FEMALE: 'female' };
 const MARITAL = { MARRIED: 'married', SINGLE: 'unmarried' };
+const fmtSecs = (s) => (s < 10 ? s.toFixed(1) : Math.round(s)) + ' sec';
 const label = (map, v) => Object.keys(map).find((k) => map[k] === v) || '';
 
 /** Expiry from the issue date: N years later, less a day (issued 25/09/2023 -> 24/09/2033 for 10 years) */
@@ -118,7 +123,7 @@ function WafidSettings({ open, onClose, current, onSaved }) {
   };
 
   return (
-    <Modal open={open} onClose={onClose} title="Wafid booking settings">
+    <AnimatedModal open={open} onClose={onClose} title="Wafid booking settings">
       <form onSubmit={save} className="grid gap-4">
         <p className="text-sm text-base-content/70">These go into every Wafid booking you fill. They stay the same until you change them here.</p>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -184,7 +189,7 @@ function WafidSettings({ open, onClose, current, onSaved }) {
           </button>
         </div>
       </form>
-    </Modal>
+    </AnimatedModal>
   );
 }
 
@@ -197,52 +202,164 @@ function SetupModal({ open, onClose }) {
     if (open) setTimeout(() => ref.current?.setAttribute('href', WAFID_BOOKMARKLET), 0);
   }, [open]);
   const have = wafidExtVersion();
-  const steps = [
-    ['Download and unzip', 'Keep the “MediDesk Wafid” folder somewhere it will stay (e.g. Documents).'],
-    ['Open chrome://extensions', 'Edge: edge://extensions. Paste it in the address bar.'],
-    ['Turn on “Developer mode”', 'The switch at the top right (Edge: on the left).'],
-    ['“Load unpacked”', 'Choose the “MediDesk Wafid” folder. Done — once per computer.'],
+  const latest = have === WAFID_EXT_VERSION;
+  // An old one is there: show how to update first
+  const [tab, setTab] = useState('install');
+  useEffect(() => {
+    if (open) setTab(have && !latest ? 'update' : 'install');
+  }, [open, have, latest]);
+  const install = [
+    ['ডাউনলোড করুন', 'উপরের নীল বাটনে চাপুন। “medidesk-wafid-extension.zip” ফাইলটি নামবে।'],
+    ['আনজিপ (Extract) করুন', 'ফাইলটিতে রাইট-ক্লিক করে “Extract All” দিন। “MediDesk Wafid” নামে একটি ফোল্ডার হবে। ফোল্ডারটি এমন জায়গায় রাখুন যেখান থেকে মুছবেন না (যেমন Documents)।'],
+    ['এক্সটেনশন পেজ খুলুন', 'Chrome-এর ঠিকানা-বারে লিখুন chrome://extensions (Edge হলে edge://extensions), তারপর Enter।'],
+    ['“Developer mode” চালু করুন', 'Chrome-এ ডান দিকের উপরে, Edge-এ বাম দিকে সুইচটি অন করুন।'],
+    ['“Load unpacked” চাপুন', '“MediDesk Wafid” ফোল্ডারটি বেছে নিন। তালিকায় “MediDesk Wafid” দেখা যাবে।'],
+    ['এই পেজ রিফ্রেশ করুন', 'MediDesk-এ ফিরে F5 চাপুন। উপরের বক্স সবুজ হলে কাজ শেষ — প্রতি কম্পিউটারে একবারই।'],
   ];
+  const update = [
+    ['নতুন ভার্সন ডাউনলোড করুন', `উপরের নীল বাটনে চাপুন (v${WAFID_EXT_VERSION})।`],
+    ['পুরোনো ফোল্ডারে বসিয়ে দিন', 'জিপ খুলে ভেতরের সব ফাইল আগের “MediDesk Wafid” ফোল্ডারে কপি করুন। “Replace the files” জিজ্ঞেস করলে হ্যাঁ দিন। (নতুন জায়গায় রাখবেন না — আগের ফোল্ডারেই।)'],
+    ['এক্সটেনশন রিলোড করুন', 'chrome://extensions (Edge: edge://extensions) খুলে “MediDesk Wafid”-এর ঘরে গোল তীর (⟳ Reload) চাপুন।'],
+    ['এই পেজ রিফ্রেশ করুন', 'MediDesk-এ ফিরে F5 চাপুন। উপরের বক্সে নতুন ভার্সন সবুজ দেখালে আপডেট শেষ।'],
+  ];
+  const steps = tab === 'update' ? update : install;
+  const reduceMotion = useReducedMotion();
   return (
-    <Modal open={open} onClose={onClose} title="One-time setup: the MediDesk Wafid extension">
-      <p className="text-sm text-base-content/65">With it, “Fill on Wafid” fills Wafid’s form by itself, and “Create Pay Link” saves it in the background and brings the payment link here.</p>
-      <p className={`mt-3 flex items-center gap-2 rounded-xl px-3 py-2 text-sm ${canSaveInBackground() ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning'}`}>
-        {canSaveInBackground() ? <FaCircleCheck /> : <FaTriangleExclamation />}
-        <span className="text-base-content/80">
-          {have ? `This page sees the extension v${have}.` : 'This page does not see the extension.'}
-          {have !== WAFID_EXT_VERSION && ` The newest is v${WAFID_EXT_VERSION}: to update, replace the folder’s files and press reload on chrome://extensions, then refresh this page.`}
-        </span>
-      </p>
-      <a href={WAFID_EXTENSION_ZIP} download className="btn btn-primary mt-4 w-full">
-        <FaDownload /> Download the extension (v{WAFID_EXT_VERSION})
-      </a>
-      <ol className="mt-5 grid gap-3 text-sm sm:grid-cols-2">
-        {steps.map(([t, d], i) => (
-          <li key={t} className="flex gap-3">
-            <span className="grid size-6 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-bold text-primary">{i + 1}</span>
-            <span>
-              <span className="font-semibold">{t}</span>
-              <span className="block text-base-content/60">{d}</span>
+    <AnimatedModal open={open} onClose={onClose} title="MediDesk Wafid এক্সটেনশন" wide>
+      {/* Two columns on a computer (left: status, download, tabs; right: the steps), so it fits the screen */}
+      <div className="grid gap-5 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+        <div className="min-w-0">
+          <p className="text-sm text-base-content/65">
+            এক্সটেনশন থাকলে “Fill on Wafid” চাপলে Wafid-এর ফর্ম নিজে থেকে ভরে যায়, আর “Create Pay Link” পেছনে Wafid-এ সেভ করে পেমেন্ট লিংক এখানে এনে দেয়।
+          </p>
+          {/* Where this computer stands */}
+          <div className={`mt-3 flex items-start gap-3 rounded-2xl p-3 text-sm ring-1 ${latest ? 'bg-success/10 ring-success/25' : have ? 'bg-warning/10 ring-warning/30' : 'bg-error/10 ring-error/25'}`}>
+            <span className={`mt-0.5 text-lg ${latest ? 'text-success' : have ? 'text-warning' : 'text-error'}`}>{latest ? <FaCircleCheck /> : <FaTriangleExclamation />}</span>
+            <span className="text-base-content/80">
+              {latest ? (
+                <>
+                  <b>সব ঠিক আছে।</b> এই কম্পিউটারে নতুন ভার্সন (v{have}) চালু আছে। কিছু করতে হবে না।
+                </>
+              ) : have ? (
+                <>
+                  <b>আপডেট দরকার।</b> এখানে আছে v{have}, নতুনটি v{WAFID_EXT_VERSION}। নিচের “আপডেট করুন” ধাপগুলো মানুন।
+                </>
+              ) : (
+                <>
+                  <b>এক্সটেনশন পাওয়া যায়নি।</b> এই কম্পিউটারে লাগানো নেই, অথবা লাগানোর পর পেজ রিফ্রেশ (F5) করা হয়নি।
+                </>
+              )}
             </span>
-          </li>
-        ))}
-      </ol>
-      <details className="mt-5 rounded-2xl bg-base-200/60 p-3 text-sm">
-        <summary className="cursor-pointer font-semibold">Cannot add extensions? Use the bookmark</summary>
-        <p className="mt-2 text-base-content/65">Drag this button to the bookmarks bar (Ctrl+Shift+B shows it). After “Fill on Wafid”, click it on Wafid’s page.</p>
-        <a
-          ref={ref}
-          draggable
-          onClick={(e) => {
-            e.preventDefault();
-            toast('Drag it to the bookmarks bar — do not click it here', { icon: '🔖' });
-          }}
-          className="btn btn-outline btn-primary btn-sm mt-3 w-full cursor-grab active:cursor-grabbing"
-        >
-          <FaBookmark /> MediDesk → Wafid
-        </a>
-      </details>
-    </Modal>
+          </div>
+          <DownloadButton href={WAFID_EXTENSION_ZIP} className="btn-primary mt-4 w-full">
+            এক্সটেনশন ডাউনলোড করুন (v{WAFID_EXT_VERSION})
+          </DownloadButton>
+          {/* First time, or update */}
+          <SegmentedToggle
+            variant="tabs"
+            className="mt-5 w-full"
+            ariaLabel="প্রথমবার লাগানো, না আপডেট"
+            value={tab}
+            onChange={setTab}
+            options={[
+              { value: 'install', label: 'প্রথমবার লাগানো' },
+              {
+                value: 'update',
+                label: (
+                  <>
+                    আপডেট করুন
+                    {have && !latest && <span className="ml-1.5 size-2 rounded-full bg-warning" />}
+                  </>
+                ),
+              },
+            ]}
+          />
+          <p className="mt-4 rounded-xl bg-base-200/60 px-3 py-2 text-xs text-base-content/60">
+            মনে রাখবেন: “MediDesk Wafid” ফোল্ডারটি মুছবেন না বা সরাবেন না — সরালে এক্সটেনশন বন্ধ হয়ে যাবে, আবার “Load unpacked” করতে হবে।
+          </p>
+        </div>
+        <motion.div layout transition={{ layout: reduceMotion ? { duration: 0 } : modalMorph }} className="min-w-0 md:border-l md:border-base-200 md:pl-5">
+          {/* Tab change: the old steps fade out (100 ms), the box changes size (300 ms), the new steps fade in (150 ms) */}
+          <AnimatePresence mode="wait" initial={false}>
+          <motion.ol
+            key={tab}
+            layout="position"
+            transition={{ layout: reduceMotion ? { duration: 0 } : modalMorph }}
+            className="space-y-3 text-sm"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1, transition: { duration: reduceMotion ? 0 : 0.18, delay: reduceMotion ? 0 : 0.28 } }}
+            exit={{ opacity: 0, transition: { duration: reduceMotion ? 0 : 0.1 } }}
+          >
+            {steps.map(([t, d], i) => (
+              <li key={t} className="flex gap-3">
+                <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-bold text-primary">{i + 1}</span>
+                <span className="pt-0.5">
+                  <span className="font-semibold">{t}</span>
+                  <span className="mt-0.5 block text-base-content/65">{d}</span>
+                </span>
+              </li>
+            ))}
+          </motion.ol>
+          </AnimatePresence>
+          <motion.details layout="position" transition={{ layout: reduceMotion ? { duration: 0 } : modalMorph }} className="mt-4 rounded-2xl bg-base-200/60 p-3 text-sm">
+            <summary className="cursor-pointer font-semibold">এক্সটেনশন লাগানো যাচ্ছে না? বুকমার্ক ব্যবহার করুন</summary>
+            <p className="mt-2 text-base-content/65">নিচের বাটনটি টেনে বুকমার্ক-বারে রাখুন (Ctrl+Shift+B চাপলে বারটি দেখা যায়)। “Fill on Wafid” চাপার পর Wafid-এর পেজে এই বুকমার্কে ক্লিক করুন। (বুকমার্ক দিয়ে “Create Pay Link” হয় না।)</p>
+            <a
+              ref={ref}
+              draggable
+              onClick={(e) => {
+                e.preventDefault();
+                toast('Drag it to the bookmarks bar — do not click it here', { icon: '🔖' });
+              }}
+              className="btn btn-outline btn-primary btn-sm mt-3 w-full cursor-grab active:cursor-grabbing"
+            >
+              <FaBookmark /> MediDesk → Wafid
+            </a>
+          </motion.details>
+        </motion.div>
+      </div>
+    </AnimatedModal>
+  );
+}
+
+/* ---------------- Why the pay link was not made, in Bangla, and what to do ---------------- */
+
+function WafidErrorBox({ message, onClose }) {
+  const e = explainWafidError(message);
+  return (
+    <div className="pop-in mb-3 max-h-[45vh] overflow-y-auto rounded-2xl border border-error/30 bg-error/5 p-4 text-sm" role="alert">
+      <div className="flex items-start gap-3">
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-error/15 text-error">
+          <FaTriangleExclamation />
+        </span>
+        <div className="min-w-0 flex-1 space-y-2.5">
+          <div className="flex items-start justify-between gap-2">
+            <p className="font-bold text-error">লিংক তৈরি হয়নি — {e.title}</p>
+            <button type="button" className="btn btn-ghost btn-xs btn-square -mr-1 -mt-1" onClick={onClose} aria-label="Close">
+              <FaXmark />
+            </button>
+          </div>
+          <div>
+            <p className="text-xs font-semibold text-base-content/50">কারণ</p>
+            <p className="text-base-content/85">{e.reason}</p>
+          </div>
+          {e.original && (
+            <div>
+              <p className="text-xs font-semibold text-base-content/50">Wafid যা বলেছে</p>
+              <p className="rounded-lg border border-base-300 bg-base-100 px-3 py-2 font-mono text-xs text-base-content/80">{e.original}</p>
+            </div>
+          )}
+          <div>
+            <p className="text-xs font-semibold text-base-content/50">কী করতে হবে</p>
+            <ol className="ml-4 list-decimal space-y-0.5 text-base-content/85">
+              {e.fix.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -250,15 +367,56 @@ function SetupModal({ open, onClose }) {
 
 const MARKS = {
   scan: ['Read from passport', 'badge-info', 'Read from the passport — please check'],
+  // The passport says the same twice (printed text = MRZ, or two readings agree)
+  verified: ['Verified', 'badge-success', ''],
+  check: ['Verification required', 'badge-error', ''],
+  confirmed: ['Confirmed by you', 'badge-success', ''],
   missing: ['Not found', 'badge-ghost', ''],
   suggested: ['Suggested', 'badge-warning', 'Suggested — please confirm'],
   none: ['Not on passport', 'badge-ghost', ''],
 };
 
-function Field({ label: text, mark, hint, className = '', children }) {
-  const m = MARKS[mark];
+/**
+ * Auto-fill: the field's value shows in turn (a cover over it fades away) with a short green glow.
+ * flash = { id, delay } while the last scan's fields are filling; the spans only paint, the input stays as it is.
+ */
+function FillFlash({ flash, children }) {
   return (
-    <div className={`flex min-w-0 flex-col gap-1 ${className}`}>
+    <div className="relative">
+      {children}
+      {flash && (
+        <span key={flash.id} aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ '--fill-delay': `${flash.delay}ms` }}>
+          <span className="fill-cover absolute inset-[2px] rounded-[calc(var(--radius-field)-2px)] bg-base-100" />
+          <span className="fill-glow absolute inset-0 rounded-field" />
+        </span>
+      )}
+    </div>
+  );
+}
+
+function Field({ label: text, name, flash, mark, hint, onConfirm, className = '', children }) {
+  const m = MARKS[mark];
+  children = <FillFlash flash={flash}>{children}</FillFlash>;
+  if (mark === 'check')
+    return (
+      <div data-field={name} className={`flex min-w-0 flex-col gap-1 ${className}`}>
+        <span className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-base-content/80">
+          {text}
+          <span className="badge badge-soft badge-xs badge-error">{m[0]}</span>
+        </span>
+        <div className="rounded-field ring-2 ring-error/70 [&_input]:border-error [&_input]:bg-error/5">{children}</div>
+        <div className="flex items-start justify-between gap-2">
+          <span className="text-xs font-medium text-error">This could not be verified automatically. Please compare it with the passport, correct it if needed, then confirm.</span>
+          {onConfirm && (
+            <button type="button" className="btn btn-error btn-outline btn-xs shrink-0" onClick={onConfirm}>
+              <FaCheck /> Confirm
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  return (
+    <div data-field={name} className={`flex min-w-0 flex-col gap-1 ${className}`}>
       <span className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-base-content/80">
         {text}
         {m && <span className={`badge badge-soft badge-xs ${m[1]}`}>{m[0]}</span>}
@@ -269,10 +427,88 @@ function Field({ label: text, mark, hint, className = '', children }) {
   );
 }
 
+/** A row in the header's glass panel: icon, title, a status line, and a dot (green = ready, amber = to do) */
+function HeroAction({ icon: Icon, title, sub, ok, onClick }) {
+  return (
+    <button type="button" onClick={onClick} className="group flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-white/10">
+      <span className={`grid size-9 shrink-0 place-items-center rounded-xl ring-1 ${ok ? 'bg-cyan-300/15 text-cyan-100 ring-cyan-200/20' : 'bg-amber-300/15 text-amber-100 ring-amber-200/25'}`}>
+        <Icon className="size-4" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-1.5 text-sm font-semibold">
+          {title}
+          {ok ? (
+            <span className="relative inline-flex">
+              <span aria-hidden="true" className="ok-pulse absolute inset-0 rounded-full bg-emerald-300" />
+              <FaCircleCheck className="relative size-3 text-emerald-300" />
+            </span>
+          ) : (
+            <span className="size-2 animate-pulse rounded-full bg-amber-300" />
+          )}
+        </span>
+        <span className={`block truncate text-[11px] ${ok ? 'text-white/55' : 'text-amber-100/80'}`}>{sub}</span>
+      </span>
+      <FaChevronRight className="size-3 shrink-0 text-white/35 transition-transform group-hover:translate-x-0.5 group-hover:text-white/70" />
+    </button>
+  );
+}
+
+/* ---------------- Fill progress ---------------- */
+
+/** The fields in the order they are on the form: auto-fill lights them up in this order */
+const FILL_ORDER = ['firstName', 'lastName', 'dateOfBirth', 'gender', 'maritalStatus', 'passportNumber', 'passportIssueDate', 'passportExpiryDate', 'passportIssuePlace', 'nationalId', 'profession'];
+const FILL_GAP = 60; // ms between two fields
+
+/** "X% filled" as a bar: red under 50%, yellow up to 99%, green at 100% with a check (and confetti, once) */
+function FillProgress({ pct }) {
+  const ref = useRef(null);
+  const last = useRef(null);
+  useEffect(() => {
+    const before = last.current;
+    last.current = pct;
+    if (pct !== 100 || before === null || before === 100) return;
+    // Just reached 100%: a light confetti burst from the bar (none for people who turned on "reduce motion")
+    import('canvas-confetti').then(({ default: confetti }) => {
+      const r = ref.current?.getBoundingClientRect();
+      if (!r) return;
+      confetti({
+        particleCount: 60,
+        spread: 70,
+        startVelocity: 26,
+        ticks: 120,
+        scalar: 0.8,
+        gravity: 1.1,
+        origin: { x: (r.left + r.width / 2) / window.innerWidth, y: r.top / window.innerHeight },
+        colors: ['#22d3ee', '#14b8a6', '#22c55e', '#facc15', '#0e7490'],
+        disableForReducedMotion: true,
+      });
+    });
+  }, [pct]);
+  const color = pct >= 100 ? 'bg-success' : pct >= 50 ? 'bg-warning' : 'bg-error';
+  const text = pct >= 100 ? 'text-success' : pct >= 50 ? 'text-warning' : 'text-error';
+  return (
+    <span ref={ref} className="mr-1.5 inline-flex items-center gap-1.5 whitespace-nowrap align-middle">
+      <span className="inline-block h-1.5 w-16 overflow-hidden rounded-full bg-base-300" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+        <span className={`block h-full origin-left rounded-full transition-[transform,background-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${color}`} style={{ transform: `scaleX(${pct / 100})` }} />
+      </span>
+      {pct >= 100 && <FaCircleCheck key="done" className="check-pop size-3 text-success" />}
+      <b className={text}>{pct}% filled</b>
+    </span>
+  );
+}
+
+/** The "still needed" names, as plain text that does not move */
+function NeededList({ names }) {
+  // Plain text: the line stays still while fields are filled
+  return <span>{names.join(', ')}</span>;
+}
+
 /* ---------------- Page ---------------- */
 
 export default function Wafid() {
-  const { user, setUser } = useAuth();
+  const { user, setUser, setCredits, refreshUser } = useAuth();
+  const freeUse = isAdmin(user);
+  const creditOk = hasCredit(user);
   const settings = wafidFor(user);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
@@ -285,8 +521,18 @@ export default function Wafid() {
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false); // saving on Wafid in the background
   const [saveError, setSaveError] = useState('');
+  const [linkTime, setLinkTime] = useState(null); // how long the last pay link took
   const [dragging, setDragging] = useState(false);
   const fileRef = useRef(null);
+  const [flash, setFlash] = useState(null); // the last auto-fill: { id, keys } (animation only)
+  const fl = (k) => (flash && flash.keys.includes(k) ? { id: flash.id, delay: flash.keys.indexOf(k) * FILL_GAP } : null);
+
+  // A candidate with a passport number: have the extension open Wafid's page now (it takes ~7 s to come),
+  // so "Create Pay Link" only has to fill it
+  const hasPassport = c.passportNumber.length >= 5;
+  useEffect(() => {
+    if (hasPassport) warmWafid();
+  }, [hasPassport, c.passportNumber]);
 
   const settingsReady = settings.country && settings.city && settings.traveledCountry && EMAIL_RE.test(settings.email) && PHONE_RE.test(settings.phone);
   const extOk = canSaveInBackground();
@@ -302,12 +548,16 @@ export default function Wafid() {
   };
 
   // From Wafid's own passport reader, already in the candidate's shape (Surname = last name, Given names = first name)
-  const scan = useWafidScan((r) => {
+  const scan = useWafidScan((r, mrzOnly, verified = {}) => {
     const got = Object.fromEntries(Object.entries(r || {}).filter(([k, v]) => v && SCANNABLE.includes(k)));
     if (got.passportNumber) setPassport(got.passportNumber);
     const same = !got.passportNumber || got.passportNumber === c.passportNumber;
     const keep = same ? c : EMPTY;
     const m = Object.fromEntries(SCANNABLE.map((k) => [k, got[k] === '.' ? 'none' : got[k] ? 'scan' : 'missing']));
+    // Passport number and names: "Verified" only when the printed text and the MRZ agree; otherwise checked by hand
+    for (const k of SENSITIVE) if (got[k]) m[k] = verified[k] ? (got[k] === '.' ? 'none' : 'verified') : 'check';
+    // The other fields: "Verified" when the passport says the same twice (printed text and MRZ, or two readings)
+    for (const k of SCANNABLE) if (!SENSITIVE.includes(k) && got[k] && got[k] !== '.' && verified[k]) m[k] = 'verified';
     if (!same || maritalAuto) m.maritalStatus = 'suggested';
     if (!same || !c.profession) m.profession = 'suggested';
     // Not read: most Bangladeshi passports are issued in Dhaka (DIP/DHAKA)
@@ -317,9 +567,12 @@ export default function Wafid() {
     }
     start({ ...keep, ...got, maritalStatus: same && !maritalAuto ? keep.maritalStatus : '', profession: same ? keep.profession : '' }, m);
     if (!same) setSaved(false);
+    // Animation only: the fields the scan filled light up one after another
+    setFlash({ id: Date.now(), keys: FILL_ORDER.filter((k) => m[k] && m[k] !== 'missing') });
   });
 
   // Drop a passport anywhere on the page
+  const takeNewRef = useRef(null);
   useEffect(() => {
     const has = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
     const over = (e) => {
@@ -332,7 +585,7 @@ export default function Wafid() {
       if (!has(e)) return;
       e.preventDefault();
       setDragging(false);
-      scan.take(e.dataTransfer.files);
+      takeNewRef.current(e.dataTransfer.files);
     };
     window.addEventListener('dragover', over);
     window.addEventListener('dragleave', leave);
@@ -363,6 +616,8 @@ export default function Wafid() {
     }
   };
 
+  const confirmField = (k) => () => setMarks((m) => ({ ...m, [k]: 'confirmed' }));
+
   const set = (k) => (v) => {
     setMarks((m) => (m[k] ? { ...m, [k]: undefined } : m));
     setC((x) => {
@@ -372,28 +627,107 @@ export default function Wafid() {
     });
   };
 
-  const reset = () => {
+  // A new passport: the last candidate's fields are cleared first
+  const clearForm = () => {
     setC(EMPTY);
     setSaved(false);
     setMarks({});
     setMaritalAuto(true);
     setSaveError('');
+    setLinkTime(null);
     setPassport('');
+  };
+  const reset = () => {
+    clearForm();
     scan.clear();
   };
+  const takeNew = (files) => {
+    if (!files?.length || scan.state.status === 'scanning') return;
+    clearForm();
+    scan.take(files);
+  };
+  takeNewRef.current = takeNew;
 
-  const problems = [
-    // One name is enough: the other goes as "." (a passport with a single name)
-    ![c.firstName, c.lastName].some((v) => /[A-Z]/i.test(v || '')) && 'name',
-    !DATE_RE.test(c.dateOfBirth) && 'date of birth',
-    !c.gender && 'gender',
-    !c.maritalStatus && 'marital status',
-    c.passportNumber.length < 5 && 'passport number',
-    !DATE_RE.test(c.passportIssueDate) && 'passport issue date',
-    !DATE_RE.test(c.passportExpiryDate) && 'passport expiry date',
-    !c.passportIssuePlace && 'passport issue place',
-    !c.nationalId && 'national ID',
-  ].filter(Boolean);
+  // Every field Wafid needs, filled: only then can the pay link be made
+  const checks = [
+    // A name the passport does not have is filled with "."
+    [/[A-Z.]/i.test(c.lastName || ''), 'last name (. if none)', 'lastName'],
+    [/[A-Z.]/i.test(c.firstName || ''), 'first name (. if none)', 'firstName'],
+    [DATE_RE.test(c.dateOfBirth), 'date of birth', 'dateOfBirth'],
+    [Boolean(c.gender), 'gender', 'gender'],
+    [Boolean(c.maritalStatus), 'marital status', 'maritalStatus'],
+    [c.passportNumber.length >= 5, 'passport number', 'passportNumber'],
+    [DATE_RE.test(c.passportIssueDate), 'passport issue date', 'passportIssueDate'],
+    [DATE_RE.test(c.passportExpiryDate), 'passport expiry date', 'passportExpiryDate'],
+    [Boolean(c.passportIssuePlace), 'passport issue place', 'passportIssuePlace'],
+    [Boolean(c.nationalId), 'national ID', 'nationalId'],
+    [Boolean(c.visaType || 'wv'), 'visa type', 'visaType'],
+    [Boolean(c.profession || professionFor(c.gender)), 'profession', 'profession'],
+  ];
+  for (const k of SENSITIVE) if (marks[k] === 'check') checks.push([false, `confirm ${SENSITIVE_NAME[k]}`, k]);
+  const problems = checks.filter(([ok]) => !ok).map(([, name]) => name);
+  const filledPct = Math.round(((checks.length - problems.length) / checks.length) * 100);
+  const canLink = !problems.length && settingsReady;
+
+  // A required field left empty: scroll to the first one smoothly and shake it (300 ms)
+  const showFirstEmpty = () => {
+    const key = checks.find(([ok]) => !ok)?.[2];
+    const el = key && document.querySelector(`[data-field="${key}"]`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+    el.classList.remove('field-shake');
+    void el.offsetWidth; // restart the shake when pressed again
+    el.classList.add('field-shake');
+    el.addEventListener('animationend', () => el.classList.remove('field-shake'), { once: true });
+    el.querySelector('input, button, select')?.focus({ preventScroll: true });
+  };
+
+  // Wafid's page needs a moment after the form is filled (it opens in the background, and its security check
+  // does not pass a save made at once): Create Pay Link opens 10 seconds after the form is complete
+  const LINK_WAIT = 10;
+  const [readyAt, setReadyAt] = useState(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    setReadyAt(canLink ? Date.now() : null);
+    setNow(Date.now());
+  }, [canLink, c.passportNumber]);
+  const linkLeft = readyAt ? Math.max(0, Math.ceil(LINK_WAIT - (now - readyAt) / 1000)) : 0;
+  useEffect(() => {
+    if (!linkLeft) return undefined;
+    const t = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(t);
+  }, [linkLeft > 0]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Create Pay Link unlocking (the form became complete and the wait is over): when, for its unlock animation
+  const payReady = canLink && creditOk && !linkLeft;
+  const wasReady = useRef(payReady);
+  const [unlockAt, setUnlockAt] = useState(0);
+  useEffect(() => {
+    if (payReady && !wasReady.current) setUnlockAt(Date.now());
+    wasReady.current = payReady;
+  }, [payReady]);
+  // A save on Wafid just ended: with a link (ok) or without (fail), for the button's success / error look
+  const [linkResult, setLinkResult] = useState({ result: null, at: 0 });
+  const wasSaving = useRef(false);
+  useEffect(() => {
+    if (wasSaving.current && !saving) setLinkResult({ result: linkTime ? 'ok' : 'fail', at: Date.now() });
+    wasSaving.current = saving;
+  }, [saving]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // "Next": the form fades out (150 ms), is cleared, and fades back in empty (200 ms)
+  const reduceMotion = useReducedMotion();
+  const formFade = useAnimationControls();
+  const fading = useRef(false);
+  const next = async () => {
+    if (reduceMotion) return reset();
+    if (fading.current) return undefined;
+    fading.current = true;
+    await formFade.start({ opacity: 0, transition: { duration: DURATION.fast, ease: 'easeIn' } });
+    reset();
+    await formFade.start({ opacity: 1, transition: { duration: DURATION.base, ease: EASE } });
+    fading.current = false;
+    return undefined;
+  };
 
   const saveHere = (data) => api.put(`/wafid/candidates/${encodeURIComponent(c.passportNumber)}`, data);
 
@@ -403,7 +737,10 @@ export default function Wafid() {
       toast.error('Set the country travelling to, email and phone first');
       return setSettingsOpen(true);
     }
-    if (problems.length) return toast.error(`Fill in: ${problems.join(', ')}`);
+    if (problems.length) {
+      showFirstEmpty();
+      return toast.error(`Fill in: ${problems.join(', ')}`);
+    }
     if (submit && extOk) return saveInBackground();
     if (submit) {
       // Without the extension (v1.4+) on this page it cannot save in the background: say why, open nothing
@@ -414,15 +751,27 @@ export default function Wafid() {
       );
       return;
     }
-    // Copy and open first, while the click still counts (browsers block both later).
-    // The extension reads the details from the link; the copy is for the bookmark.
+    // Copy and open first, while the click still counts (browsers block both later): a blank tab, sent to
+    // Wafid once the credit is taken. The extension reads the details from the link; the copy is for the bookmark.
+    const tab = window.open('', '_blank');
     try {
       await navigator.clipboard.writeText(wafidPayload(c, settings, false));
     } catch {
       /* the bookmark can still read them from the link */
     }
-    window.open(wafidLink(c, settings, false), '_blank', 'noopener');
-    toast.success('Wafid opened — the form fills itself (else click the bookmark there)');
+    try {
+      const { data } = await api.post('/wafid/charge', { passport: c.passportNumber, kind: 'fill' });
+      setCredits(data.credits);
+    } catch (err) {
+      tab?.close();
+      if (err?.response?.status === 402) refreshUser().catch(() => {});
+      return toast.error(errMsg(err));
+    }
+    if (tab) {
+      tab.opener = null;
+      tab.location.href = wafidLink(c, settings, false);
+    } else window.open(wafidLink(c, settings, false), '_blank', 'noopener');
+    toast.success(freeUse ? 'Wafid opened — the form fills itself (else click the bookmark there)' : 'Wafid opened (1 credit used) — the form fills itself');
     setBusy(true);
     try {
       await saveHere(c);
@@ -437,37 +786,56 @@ export default function Wafid() {
   // Create Pay Link without leaving MediDesk: the extension fills and saves Wafid's form in a minimized window
   // and hands back the payment link
   const saveInBackground = async () => {
+    const t0 = Date.now();
+    setLinkTime(null);
     setSaving(true);
     setSaveError('');
+    const passportNumber = c.passportNumber;
+    let charged = false;
+    const giveBack = async () => {
+      if (!charged || freeUse) return false;
+      charged = false;
+      const back = await api.post('/wafid/refund', { passport: passportNumber }).catch(() => null);
+      if (back?.data?.refunded) setCredits(back.data.credits);
+      return Boolean(back?.data?.refunded);
+    };
     try {
-      const passportNumber = c.passportNumber;
       await saveHere(c);
       setSaved(true);
+      try {
+        const { data } = await api.post('/wafid/charge', { passport: passportNumber, kind: 'link' });
+        setCredits(data.credits);
+        charged = true;
+      } catch (err) {
+        if (err?.response?.status === 402) refreshUser().catch(() => {});
+        return toast.error(errMsg(err));
+      }
       const job = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
       const r = await saveOnWafidInBackground(wafidLink(c, settings, true, job), job);
       if (!r.ok) {
         setSaveError(r.msg || 'Wafid did not Link.');
-        return toast.error('Wafid did not Link');
+        // No link: the credit comes back
+        await giveBack();
+        return toast.error(freeUse ? 'লিংক তৈরি হয়নি — নিচে কারণ দেখুন' : 'লিংক তৈরি হয়নি — ক্রেডিট ফেরত দেওয়া হয়েছে, নিচে কারণ দেখুন');
       }
       setC((x) => (x.passportNumber === passportNumber ? { ...x, payLink: r.link } : x));
+      setLinkTime({ passportNumber, link: r.link, secs: (Date.now() - t0) / 1000 });
       toast.success('Saved on Wafid — the payment link is ready');
-      await api.put(`/wafid/candidates/${encodeURIComponent(passportNumber)}`, { payLink: r.link }).catch(() => {});
+      charged = false; // used: the link is here
+      await api.put(`/wafid/candidates/${encodeURIComponent(passportNumber)}`, {
+        payLink: r.link,
+        linkedFor: { country: settings.country, city: settings.city, traveledCountry: settings.traveledCountry },
+      }).catch(() => {});
     } catch (err) {
       setSaveError(errMsg(err));
+      if (await giveBack()) toast('Credit given back', { icon: '↩️' });
     } finally {
       setSaving(false);
     }
   };
 
-  const copyLink = () =>
-    navigator.clipboard.writeText(c.payLink).then(
-      () => toast.success('Link copied'),
-      () => window.prompt('Copy the link:', c.payLink)
-    );
-
   const age = ageFrom(c.dateOfBirth);
   const chips = [
-    [FaGlobe, 'Country', countryName(settings.country)],
     [FaCity, 'City', cityName(settings.country, settings.city)],
     [FaPlaneDeparture, 'Travelling to', travelName(settings.traveledCountry)],
     [FaEnvelope, 'Email', settings.email],
@@ -475,6 +843,11 @@ export default function Wafid() {
   ];
   const withImage = scan.previews.length > 0;
   const st = scan.state;
+  // How long the pay link took, shown while it is this candidate's link
+  const linkSecs =
+    linkTime && linkTime.passportNumber === c.passportNumber && linkTime.link === c.payLink ? (
+      <span className="text-base-content/60"> · pay link in {fmtSecs(linkTime.secs)}</span>
+    ) : null;
   const date = (k, extra) => (
     <Cap value={c[k]} onChange={set(k)} placeholder="DD/MM/YYYY" maxLength={10} className="font-mono text-base tracking-wide" auto={marks[k] === 'scan'} {...extra} />
   );
@@ -482,15 +855,15 @@ export default function Wafid() {
   // [section, field] in order; the sections show as headings only without the passport image
   const fields = [
     ['Applicant details', FaUser,
-      <Field key="fn" label="First name *" mark={marks.firstName} hint="The passport’s “Given Name(s)” · not there: “.”">
+      <Field key="fn" name="firstName" flash={fl('firstName')} label="First name *" mark={marks.firstName} onConfirm={confirmField('firstName')} hint="The passport’s “Given Name(s)” · not there: “.”">
         <Cap value={c.firstName} onChange={set('firstName')} maxLength={50} placeholder="First name" className="font-semibold" auto={marks.firstName === 'scan'} />
       </Field>],
     [null, null,
-      <Field key="ln" label="Last name *" mark={marks.lastName} hint="The passport’s “Surname” · not there: “.”">
+      <Field key="ln" name="lastName" flash={fl('lastName')} label="Last name *" mark={marks.lastName} onConfirm={confirmField('lastName')} hint="The passport’s “Surname” · not there: “.”">
         <Cap value={c.lastName} onChange={set('lastName')} maxLength={50} placeholder="Last name" className="font-semibold" auto={marks.lastName === 'scan'} />
       </Field>],
     [null, null,
-      <Field key="dob" label="Date of birth *" mark={marks.dateOfBirth} hint={age != null ? `${age} years old` : 'DD/MM/YYYY'}>
+      <Field key="dob" name="dateOfBirth" flash={fl('dateOfBirth')} label="Date of birth *" mark={marks.dateOfBirth} hint={age != null ? `${age} years old` : 'DD/MM/YYYY'}>
         {date('dateOfBirth')}
       </Field>],
     [null, null,
@@ -498,12 +871,14 @@ export default function Wafid() {
         <input className="input w-full" value={countryOf(settings.country)?.[3][0] || ''} readOnly tabIndex={-1} />
       </Field>],
     [null, null,
-      <Field key="g" label="Gender *" mark={marks.gender}>
-        <Segmented options={Object.keys(GENDERS)} value={label(GENDERS, c.gender)} onChange={(v) => set('gender')(GENDERS[v] || '')} auto={marks.gender === 'scan'} />
+      <Field key="g" name="gender" flash={fl('gender')} label="Gender *" mark={marks.gender}>
+        <SegmentedToggle allowEmpty ariaLabel="Gender" options={Object.keys(GENDERS)} value={label(GENDERS, c.gender)} onChange={(v) => set('gender')(GENDERS[v] || '')} auto={marks.gender === 'scan' || marks.gender === 'verified'} />
       </Field>],
     [null, null,
-      <Field key="ms" label="Marital status *" mark={marks.maritalStatus} hint={maritalAuto ? `By age: ${MARITAL_HINT}` : 'Changed by hand'}>
-        <Segmented
+      <Field key="ms" name="maritalStatus" flash={fl('maritalStatus')} label="Marital status *" mark={marks.maritalStatus} hint={maritalAuto ? `By age: ${MARITAL_HINT}` : 'Changed by hand'}>
+        <SegmentedToggle
+          allowEmpty
+          ariaLabel="Marital status"
           options={Object.keys(MARITAL)}
           value={label(MARITAL, c.maritalStatus)}
           onChange={(v) => {
@@ -513,7 +888,7 @@ export default function Wafid() {
         />
       </Field>],
     ['Passport information', FaIdCard,
-      <Field key="pn" label="Passport number *" mark={marks.passportNumber}>
+      <Field key="pn" name="passportNumber" flash={fl('passportNumber')} label="Passport number *" mark={marks.passportNumber} onConfirm={confirmField('passportNumber')}>
         <Cap
           value={c.passportNumber}
           onChange={(v) => set('passportNumber')(v.replace(/\s/g, ''))}
@@ -524,7 +899,7 @@ export default function Wafid() {
         />
       </Field>],
     [null, null,
-      <Field key="vt" label="Visa type *" hint={c.visaType === 'wv' ? 'Work Visa unless changed' : 'Changed by hand'}>
+      <Field key="vt" name="visaType" flash={fl('visaType')} label="Visa type *" hint={c.visaType === 'wv' ? 'Work Visa unless changed' : 'Changed by hand'}>
         <select className="select w-full" value={c.visaType || 'wv'} onChange={(e) => set('visaType')(e.target.value)}>
           {WAFID_VISAS.map(([v, n]) => (
             <option key={v} value={v}>
@@ -534,11 +909,11 @@ export default function Wafid() {
         </select>
       </Field>],
     [null, null,
-      <Field key="pi" label="Passport issue date *" mark={marks.passportIssueDate}>
+      <Field key="pi" name="passportIssueDate" flash={fl('passportIssueDate')} label="Passport issue date *" mark={marks.passportIssueDate}>
         {date('passportIssueDate')}
       </Field>],
     [null, null,
-      <Field key="pe" label="Passport expiry date *" mark={marks.passportExpiryDate}>
+      <Field key="pe" name="passportExpiryDate" flash={fl('passportExpiryDate')} label="Passport expiry date *" mark={marks.passportExpiryDate}>
         <div className="flex gap-1.5">
           {date('passportExpiryDate')}
           {[5, 10].map((n) => (
@@ -556,15 +931,15 @@ export default function Wafid() {
         </div>
       </Field>],
     [null, null,
-      <Field key="pp" label="Passport issue place *" mark={marks.passportIssuePlace} hint="e.g. DHAKA">
+      <Field key="pp" name="passportIssuePlace" flash={fl('passportIssuePlace')} label="Passport issue place *" mark={marks.passportIssuePlace} hint="e.g. DHAKA">
         <Cap value={c.passportIssuePlace} onChange={set('passportIssuePlace')} maxLength={50} placeholder="DHAKA" auto={marks.passportIssuePlace === 'scan'} />
       </Field>],
     ['Additional information', FaCircleInfo,
-      <Field key="nid" label="National ID *" mark={marks.nationalId} hint="“Personal No.” in the passport">
+      <Field key="nid" name="nationalId" flash={fl('nationalId')} label="National ID *" mark={marks.nationalId} hint="“Personal No.” in the passport">
         <Cap value={c.nationalId} onChange={set('nationalId')} maxLength={50} placeholder="National ID" className="font-mono text-base tracking-wide" auto={marks.nationalId === 'scan'} />
       </Field>],
     [null, null,
-      <Field key="pr" label="Profession *" mark={marks.profession} hint={c.profession ? 'Changed by hand' : `By gender: Worker, women House Maid`}>
+      <Field key="pr" name="profession" flash={fl('profession')} label="Profession *" mark={marks.profession} hint={c.profession ? 'Changed by hand' : `By gender: Worker, women House Maid`}>
         <select className="select w-full" value={c.profession || professionFor(c.gender)} onChange={(e) => set('profession')(e.target.value)}>
           {WAFID_PROFESSIONS.map(([v, n]) => (
             <option key={v} value={v}>
@@ -576,34 +951,57 @@ export default function Wafid() {
   ];
 
   return (
-    <div className="pb-4">
+    <div className="wafid-page pb-4">
       {/* Settings every booking uses, and the extension */}
-      <section className="hero-surface relative mb-4 overflow-hidden rounded-3xl px-5 py-4 text-white shadow-lg">
-        <div className="relative flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="font-display text-xl font-bold">Wafid booking</h1>
-            <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              {chips.map(([Icon, short, v]) => (
-                <span key={short} className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-0.5 text-xs ring-1 ring-white/10">
-                  <Icon className="size-3 text-cyan-200/80" />
-                  <span className="text-white/55">{short}</span>
-                  <span className={`font-semibold ${v ? '' : 'text-amber-200'}`}>{v || 'Not set'}</span>
-                </span>
-              ))}
+      <section className="hero-surface hero-rise relative mb-5 overflow-hidden rounded-3xl p-5 text-white shadow-lg md:p-6">
+        <div aria-hidden className="pointer-events-none absolute inset-0">
+          <span className="hero-drift absolute -left-10 top-1/2 size-72 rounded-full bg-cyan-400/15 blur-3xl" />
+          <span className="hero-spin absolute -right-16 -top-16 size-56 rounded-full border-[28px] border-dashed border-white/[0.06]" />
+          <span className="absolute inset-0 bg-[radial-gradient(rgb(255_255_255/0.07)_1px,transparent_1px)] bg-[size:18px_18px] [mask-image:linear-gradient(90deg,transparent,black_60%)]" />
+        </div>
+        <div className="relative flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
+          <div className="flex min-w-0 items-start gap-4">
+            <span className="hidden size-14 shrink-0 place-items-center rounded-2xl bg-white/10 ring-1 ring-white/15 backdrop-blur sm:grid">
+              <FaPassport className="size-6 text-cyan-200" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-200/80">GCC medical · Wafid</p>
+              <h1 className="mt-1 font-display text-2xl font-bold md:text-3xl">Wafid booking</h1>
+              <p className="mt-1 text-sm text-white/65">Upload a passport — MediDesk fills Wafid’s form and brings back the payment link.</p>
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                {chips.map(([Icon, short, v]) => (
+                  <span key={short} className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs ring-1 ring-white/10 backdrop-blur">
+                    <Icon className="size-3 text-cyan-200/80" />
+                    <span className="text-white/55">{short}</span>
+                    <span className={`font-semibold ${v ? '' : 'text-amber-200'}`}>{v || 'Not set'}</span>
+                  </span>
+                ))}
+              </div>
             </div>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className="btn btn-sm rounded-full border-0 bg-white/90 text-cyan-900 hover:bg-white" onClick={() => setSettingsOpen(true)}>
-              <FaGear /> Settings
-            </button>
-            <button type="button" className="btn btn-sm rounded-full border-0 bg-white/15 text-white hover:bg-white/25" onClick={() => setSetupOpen(true)}>
-              <FaPuzzlePiece /> Extension setup
-              {extOk ? <FaCircleCheck className="text-emerald-300" /> : <span className="size-2 rounded-full bg-amber-300" />}
-            </button>
+          <div className="flex shrink-0 items-center gap-4">
+            {/* Settings above, the extension below: one glass panel, a row each */}
+            <div className="w-60 overflow-hidden rounded-2xl bg-white/10 ring-1 ring-white/15 backdrop-blur">
+              <HeroAction
+                icon={FaGear}
+                title="Settings"
+                sub={settingsReady ? 'All set for booking' : 'Set city, email, phone'}
+                ok={settingsReady}
+                onClick={() => setSettingsOpen(true)}
+              />
+              <div className="mx-3 h-px bg-white/10" />
+              <HeroAction
+                icon={FaPuzzlePiece}
+                title="Extension"
+                sub={extOk ? `v${wafidExtVersion()} · connected` : wafidExtVersion() ? `v${wafidExtVersion()} · update to v${WAFID_EXT_VERSION}` : 'Not set up yet'}
+                ok={extOk}
+                onClick={() => setSetupOpen(true)}
+              />
+            </div>
           </div>
         </div>
         {!settingsReady && (
-          <p className="relative mt-3 inline-flex items-center gap-2 rounded-xl bg-amber-400/15 px-3 py-1.5 text-xs text-amber-100 ring-1 ring-amber-300/30">
+          <p className="relative mt-4 inline-flex items-center gap-2 rounded-xl bg-amber-400/15 px-3 py-1.5 text-xs text-amber-100 ring-1 ring-amber-300/30">
             <FaCircleInfo /> Set the country travelling to, email and phone once in Settings — they stay until you change them.
           </p>
         )}
@@ -618,9 +1016,9 @@ export default function Wafid() {
             {saved && <span className="badge badge-soft badge-success badge-sm">Saved before</span>}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <form onSubmit={find} className="join">
+            <form onSubmit={find} className="join min-w-0 flex-1 sm:flex-none">
               <input
-                className="input input-sm join-item w-40 font-mono uppercase"
+                className="input input-sm join-item w-full min-w-0 font-mono uppercase sm:w-40"
                 placeholder="Find saved passport"
                 value={passport}
                 onChange={(e) => setPassport(e.target.value.toUpperCase().replace(/\s/g, ''))}
@@ -631,15 +1029,13 @@ export default function Wafid() {
             </form>
             <button
               type="button"
-              className="inline-flex h-9 items-center gap-2 rounded-xl border border-primary/25 bg-primary/5 px-4 text-sm font-semibold text-primary transition-colors hover:border-primary/40 hover:bg-primary/10 disabled:cursor-wait disabled:opacity-70"
+              className="inline-flex h-9 w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-primary/25 bg-primary/5 px-4 text-sm font-semibold text-primary transition-colors sm:w-auto hover:border-primary/40 hover:bg-primary/10 disabled:cursor-wait disabled:opacity-70"
               onClick={() => fileRef.current?.click()}
               disabled={st.status === 'scanning'}
             >
               {st.status === 'scanning' ? <span className="loading loading-spinner loading-xs" /> : <LuScanLine className="size-[18px] opacity-80" />} Upload Passport &amp; Auto-Fill
             </button>
-            <button type="button" className="btn btn-sm btn-ghost" onClick={reset} title="Clear for the next candidate">
-              <FaRotateLeft /> Next
-            </button>
+            <NextButton className="btn-sm btn-ghost" onClick={next} title="Clear for the next candidate" />
             <input
               ref={fileRef}
               type="file"
@@ -647,7 +1043,7 @@ export default function Wafid() {
               multiple
               className="hidden"
               onChange={(e) => {
-                scan.take(e.target.files);
+                takeNew(e.target.files);
                 e.target.value = '';
               }}
             />
@@ -655,11 +1051,38 @@ export default function Wafid() {
           <p className="w-full text-xs text-base-content/55">
             {st.status === 'scanning' ? (
               <span className="inline-flex items-center gap-1.5 font-medium text-primary">
-                <FaWandMagicSparkles className="animate-pulse" /> {st.ai ? 'AI is reading the passport…' : `Reading the MRZ lines… ${st.progress}%`}
+                <FaWandMagicSparkles className="animate-pulse" /> {st.ai ? (st.strong ? 'A stronger AI is double-checking the passport number and name… (up to a minute)' : 'AI is reading the passport…') : `Reading the MRZ lines… ${st.progress}%`}
               </span>
             ) : st.status === 'done' ? (
-              <span className={st.partial ? 'text-warning' : 'text-success'}>
-                {st.found} fields read{st.partial ? ' from the MRZ — type the issue date and place' : ''}. Check the highlighted fields against the passport.
+              <span className={problems.length ? 'text-warning' : 'text-success'}>
+                <b>{filledPct}% ready</b>
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.span
+                    key={SENSITIVE.some((k) => marks[k] === 'check') ? 'verify' : problems.length ? 'need' : 'done'}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: DURATION.fast, ease: EASE }}
+                  >
+                {SENSITIVE.some((k) => marks[k] === 'check')
+                  ? ' · please verify the fields marked in red against the passport'
+                  : problems.length
+                    ? (
+                        <>
+                          {' · still needed: '}
+                          <NeededList names={problems} />
+                        </>
+                      )
+                    : ' · all fields filled — please review them before creating the pay link'}
+                  </motion.span>
+                </AnimatePresence>
+                {st.secs ? <span className="text-base-content/60"> · scanned in {fmtSecs(st.secs)}</span> : null}
+                {linkSecs}
+              </span>
+            ) : linkSecs ? (
+              <span className="text-success">
+                <b>{filledPct}% ready</b>
+                {linkSecs}
               </span>
             ) : st.status === 'failed' ? (
               <span className="text-error">Could not read it. Use a clear, straight photo page, or type the details.</span>
@@ -669,10 +1092,10 @@ export default function Wafid() {
           </p>
         </div>
 
-        <div className={`grid gap-5 p-5 ${withImage ? 'lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]' : ''}`}>
+        <motion.div animate={formFade} className={`grid gap-5 p-5 ${withImage ? 'lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]' : ''}`}>
           {withImage && (
             <div className="lg:sticky lg:top-4 lg:self-start">
-              <ImageViewer urls={scan.previews} busy={st.status === 'scanning'} onRescan={scan.rescan} boxClass="h-[26rem] lg:h-[calc(100vh-13rem)]" />
+              <ImageViewer urls={scan.previews} busy={st.status === 'scanning'} scanLabel="AI reading passport..." scanSweep onRescan={scan.rescan} boxClass="h-[26rem] lg:h-[calc(100vh-13rem)]" />
             </div>
           )}
 
@@ -692,58 +1115,119 @@ export default function Wafid() {
                   <span className="loading loading-spinner loading-sm" /> Saving on Wafid in the background — usually 15–40 seconds. Keep this page open.
                 </p>
               )}
-              {!saving && saveError && (
-                <p className="mb-2 flex items-start gap-2 text-sm text-error">
-                  <FaTriangleExclamation className="mt-0.5 shrink-0" /> {saveError}
-                </p>
-              )}
-              {!saving && c.payLink && (
-                <div className="mb-2 flex flex-wrap items-center gap-2 rounded-xl bg-success/10 p-2 text-sm">
-                  <FaCircleCheck className="shrink-0 text-success" />
-                  <span className="font-semibold text-success">Payment link</span>
-                  <a href={c.payLink} target="_blank" rel="noopener noreferrer" className="link min-w-0 flex-1 truncate font-mono text-xs">
-                    {c.payLink}
-                  </a>
-                  <button type="button" className="btn btn-success btn-xs" onClick={copyLink}>
-                    <FaCopy /> Copy
-                  </button>
-                  <a href={c.payLink} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-xs">
-                    <FaExpand /> Open
-                  </a>
-                </div>
-              )}
+              {!saving && saveError && <WafidErrorBox message={saveError} onClose={() => setSaveError('')} />}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="min-w-0 flex-1 text-xs text-base-content/60">
+                <p className="line-clamp-3 min-w-0 flex-1 text-xs text-base-content/60 sm:line-clamp-none">
+                  <FillProgress pct={problems.length ? filledPct : 100} />
+                  {/* The line after the bar fades from one state to the next (the last name in the list fades with it) */}
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.span
+                      key={problems.length ? 'need' : !settingsReady ? 'settings' : 'ready'}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: DURATION.fast, ease: EASE }}
+                    >
                   {problems.length ? (
-                    <span className="text-warning">Still needed: {problems.join(', ')}</span>
+                    <span className="text-warning">
+                      · still needed: <NeededList names={problems} />
+                    </span>
+                  ) : !settingsReady ? (
+                    <span className="text-warning">· set the country travelling to, email and phone in Settings first</span>
                   ) : (
                     <>
-                      Ready · <b>{visaName(c.visaType || 'wv')}</b> · profession <b>{professionName(c.profession || professionFor(c.gender))}</b> · Standard Appointment
+                      · Ready · Standard Appointment
+                      {!freeUse && (
+                        <span className={creditOk ? 'text-base-content/60' : 'font-semibold text-error'}>
+                          {' · '}
+                          {creditOk ? `1 credit each · you have ${user?.credits || 0}` : 'No credit left — ask an admin'}
+                        </span>
+                      )}
                     </>
                   )}
+                    </motion.span>
+                  </AnimatePresence>
                 </p>
-                <div className="flex gap-2">
-                  <button type="button" className="btn btn-outline btn-primary btn-sm" onClick={() => openWafid(false)} disabled={busy || saving} title="Fill the form on Wafid; you press Save and continue">
+                <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+                  <button type="button" className="btn btn-outline btn-primary btn-sm w-full sm:w-auto" onClick={() => openWafid(false)} disabled={busy || saving || !creditOk} title={creditOk ? `Fill the form on Wafid; you press Save and continue${freeUse ? '' : ' (1 credit)'}` : 'No credit left — ask an admin for credits'}>
                     <FaArrowUpRightFromSquare /> Fill on Wafid
                   </button>
-                  <button type="button" className="btn btn-primary btn-sm" onClick={() => openWafid(true)} disabled={busy || saving} title="Fill and save on Wafid in the background, and show the payment link here">
-                    {busy || saving ? <span className="loading loading-spinner loading-xs" /> : <FaFloppyDisk />} Create Pay Link
-                  </button>
+                  {canLink && linkLeft > 0 && !busy && !saving ? (
+                    // Counting down: a magic glow sweeps in from the left with sparkles at its edge; the label turns white behind it
+                    <button
+                      type="button"
+                      className="btn btn-sm magic-tank relative w-full min-w-[8.5rem] overflow-hidden sm:w-auto"
+                      aria-disabled="true"
+                      onClick={(e) => e.preventDefault()}
+                      title={`Getting Wafid ready — opens in ${linkLeft} sec`}
+                      style={{ '--magic-time': `${LINK_WAIT}s` }}
+                    >
+                      <span key={readyAt} className="magic-fill" aria-hidden="true">
+                        <span className="magic-dot" style={{ left: '20%', top: '22%' }} />
+                        <span className="magic-dot" style={{ left: '48%', top: '62%', animationDelay: '0.5s' }} />
+                        <span className="magic-dot" style={{ left: '75%', top: '28%', animationDelay: '1s' }} />
+                        <span className="magic-edge" />
+                        <span className="magic-star" style={{ top: '12%' }} />
+                        <span className="magic-star" style={{ top: '45%', animationDelay: '0.35s' }} />
+                        <span className="magic-star" style={{ top: '72%', animationDelay: '0.7s' }} />
+                      </span>
+                      <span className="relative inline-flex items-center gap-1.5">
+                        <span className="inline-flex w-[1em] justify-center text-[10px] font-bold leading-none tabular-nums">{linkLeft}</span> Create Pay Link
+                      </span>
+                      <span key={`l${readyAt}`} className="magic-label gap-1.5" aria-hidden="true">
+                        <span className="inline-flex w-[1em] justify-center text-[10px] font-bold leading-none tabular-nums">{linkLeft}</span> Create Pay Link
+                      </span>
+                    </button>
+                  ) : (
+                    <PayLinkButton
+                      className="w-full min-w-[8.5rem] sm:w-auto sm:min-w-[10.5rem]"
+                      ready={payReady}
+                      blocked={busy}
+                      loading={saving}
+                      pct={problems.length ? filledPct : 100}
+                      unlockAt={unlockAt}
+                      result={linkResult.result}
+                      resultAt={linkResult.at}
+                      onClick={() => openWafid(true)}
+                      title={
+                        !creditOk
+                          ? 'No credit left — ask an admin for credits'
+                          : canLink
+                            ? `Fill and save on Wafid in the background, and show the payment link here${freeUse ? '' : ' (1 credit; given back if no link comes)'}`
+                            : 'Fill in every field first (100%)'
+                      }
+                    />
+                  )}
                 </div>
               </div>
+              {/* The payment link slides up under the buttons (its own AnimatePresence: the page's one blocks first animations) */}
+              <AnimatePresence>{!saving && c.payLink && <PayLinkBox key={c.payLink} link={c.payLink} />}</AnimatePresence>
             </div>
           </div>
-        </div>
+        </motion.div>
       </section>
 
-      {dragging && (
-        <div className="pointer-events-none fixed inset-0 z-[80] grid place-items-center bg-primary/15 p-6 backdrop-blur-sm">
-          <div className="rounded-3xl border-2 border-dashed border-primary bg-base-100 px-10 py-8 text-center shadow-xl">
-            <FaCloudArrowUp className="mx-auto mb-2 text-4xl text-primary" />
-            <p className="font-semibold">Drop the passport to fill the form</p>
-          </div>
-        </div>
-      )}
+      {/* A file dragged over the page: the whole page becomes the drop place */}
+      <AnimatePresence>
+        {dragging && (
+          <motion.div
+            key="drop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: DURATION.fast, ease: EASE }}
+            className="pointer-events-none fixed inset-0 z-[80] bg-primary/15 p-3 backdrop-blur-sm sm:p-5"
+          >
+            <div className="grid h-full place-items-center rounded-3xl border-[3px] border-dashed border-primary bg-base-100/60">
+              <div className="drop-pulse text-center">
+                <FaCloudArrowUp className="mx-auto mb-2 text-5xl text-primary" />
+                <p className="font-display text-xl font-bold text-primary">Drop passport here</p>
+                <p className="mt-1 text-sm text-base-content/60">The form fills itself</p>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <WafidSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} current={settings} onSaved={setUser} />
       <SetupModal open={setupOpen} onClose={() => setSetupOpen(false)} />

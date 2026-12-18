@@ -14,7 +14,50 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
  *   busy      : scan running (rescan button disabled)
  *   boxClass  : the image box's size (optional)
  */
-export default function ImageViewer({ urls, onRescan, busy = false, boxClass = 'h-[28rem] lg:h-[max(28rem,calc(100vh-20rem))]' }) {
+/** Over the page while it is being read: corner marks, a tint, a moving beam and a label */
+function ScanOverlay({ w, h, x, y, label = 'Scanning passport…', sweep = false }) {
+  const corner = 'absolute size-6 border-cyan-300 drop-shadow-[0_0_6px_rgb(34_211_238/0.9)]';
+  return (
+    <div
+      className="pointer-events-none absolute left-1/2 top-1/2 overflow-hidden rounded-md"
+      style={{ width: w, height: h, transform: `translate(-50%, -50%) translate(${x}px, ${y}px)` }}
+      aria-live="polite"
+    >
+      {/* tint and a faint grid, as on a scanner glass */}
+      <div className="absolute inset-0 bg-cyan-500/10 bg-[linear-gradient(rgb(34_211_238/0.10)_1px,transparent_1px),linear-gradient(90deg,rgb(34_211_238/0.10)_1px,transparent_1px)] bg-[length:22px_22px]" />
+      {/* the beam: a glowing line with a fading trail above it */}
+      {sweep ? (
+        // a cyan line going up and down the page (the layer moves; the line sits on its top edge)
+        <div className="scan-sweep absolute inset-0">
+          <div className="-mt-px h-0.5 bg-cyan-300 shadow-[0_0_14px_3px_rgb(34_211_238/0.85)]" />
+        </div>
+      ) : (
+        <div className="scan-beam absolute inset-x-0 h-[18%]">
+          <div className="h-full bg-gradient-to-b from-transparent via-cyan-400/15 to-cyan-300/45" />
+          <div className="h-0.5 bg-cyan-200 shadow-[0_0_14px_3px_rgb(34_211_238/0.85)]" />
+        </div>
+      )}
+      {/* corner marks */}
+      <div className="scan-corners absolute inset-2">
+        <span className={`${corner} left-0 top-0 rounded-tl-lg border-l-[3px] border-t-[3px]`} />
+        <span className={`${corner} right-0 top-0 rounded-tr-lg border-r-[3px] border-t-[3px]`} />
+        <span className={`${corner} bottom-0 left-0 rounded-bl-lg border-b-[3px] border-l-[3px]`} />
+        <span className={`${corner} bottom-0 right-0 rounded-br-lg border-b-[3px] border-r-[3px]`} />
+      </div>
+      <div className="absolute inset-x-0 top-4 flex justify-center">
+        <span className="inline-flex items-center gap-2 rounded-full bg-[#0b3f52]/85 px-3 py-1 text-xs font-semibold text-white shadow-lg ring-1 ring-cyan-300/40 backdrop-blur">
+          <span className="relative flex size-2">
+            <span className="absolute inline-flex size-full animate-ping rounded-full bg-cyan-300 opacity-75" />
+            <span className="relative inline-flex size-2 rounded-full bg-cyan-300" />
+          </span>
+          {label}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+export default function ImageViewer({ urls, onRescan, busy = false, scanLabel, scanSweep = false, boxClass = 'h-[28rem] lg:h-[max(28rem,calc(100vh-20rem))]' }) {
   const [page, setPage] = useState(0);
   const [rots, setRots] = useState(() => urls.map(() => 0));
   const [view, setView] = useState({ z: 1, x: 0, y: 0 });
@@ -167,6 +210,9 @@ export default function ImageViewer({ urls, onRescan, busy = false, boxClass = '
             transform: `translate(-50%, -50%) translate(${view.x}px, ${view.y}px) rotate(${rot}deg) scale(${view.z})`,
           }}
         />
+
+        {/* Scanning: a scanner frame over the page, with a light beam moving down it */}
+        {busy && nat.w > 0 && <ScanOverlay w={(rot % 180 ? nat.h : nat.w) * fit * view.z} h={(rot % 180 ? nat.w : nat.h) * fit * view.z} x={view.x} y={view.y} label={scanLabel} sweep={scanSweep} />}
 
         {/* Upore: page bechhe neya */}
         {urls.length > 1 && (

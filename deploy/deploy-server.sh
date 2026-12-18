@@ -3,9 +3,12 @@
 # Run from Git Bash:  bash deploy/deploy-server.sh
 # Never sends .env or node_modules; the VPS keeps its own .env.
 set -euo pipefail
+# The server's address and SSH key come from deploy/.deploy.env (not in Git, so the address is not
+# published with the code). It holds two lines:  VPS=user@address   and   KEY=~/.ssh/your_key
+[ -f "$(dirname "$0")/.deploy.env" ] && . "$(dirname "$0")/.deploy.env"
+: "${VPS:?Set VPS in deploy/.deploy.env}"
+: "${KEY:?Set KEY in deploy/.deploy.env}"
 cd "$(dirname "$0")/../server"
-VPS=root@88.222.241.190
-KEY=~/.ssh/svtc_vps
 PKG=$(mktemp -d)/medidesk-server.tgz
 
 tar -czf "$PKG" package.json package-lock.json ecosystem.config.cjs .env.example src scripts

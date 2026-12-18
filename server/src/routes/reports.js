@@ -3,9 +3,10 @@ import mongoose from 'mongoose';
 import MedicalReport from '../models/MedicalReport.js';
 import ReportSettings from '../models/ReportSettings.js';
 import { protect, adminOnly, ownFilter } from '../middleware/auth.js';
-import { asyncHandler, HttpError, escapeRegex } from '../utils/helpers.js';
+import { asyncHandler, HttpError, escapeRegex, isImageData } from '../utils/helpers.js';
 import { logActivity, diffFields } from '../utils/activity.js';
 import { spendCredit } from '../utils/credits.js';
+import { pdfLimit } from '../middleware/security.js';
 import { rememberAgency } from '../utils/agency.js';
 import { buildMedicalReportPdf, DISEASE_KEYS } from '../utils/medicalReportPdf.js';
 import { bdParts } from '../utils/bdTime.js';
@@ -74,7 +75,8 @@ const label = (r) => `${r.name} (${r.passportNumber})`;
 function image(v, what) {
   const s = String(v ?? '');
   if (!s) return '';
-  if (!IMAGE_RE.test(s)) throw new HttpError(400, `${what} must be a JPG or PNG image`);
+  const m = IMAGE_RE.exec(s);
+  if (!m || !isImageData(s.slice(s.indexOf(',') + 1), m[1])) throw new HttpError(400, `${what} must be a JPG or PNG image`);
   if (s.length > MAX_IMAGE) throw new HttpError(400, `${what} is too large`);
   return s;
 }
@@ -285,6 +287,7 @@ router.get(
 
 router.post(
   '/preview',
+  pdfLimit,
   asyncHandler(async (req, res) => {
     await sendPdf(res, pick(req.body), true);
   })
@@ -302,6 +305,7 @@ router.get(
 
 router.get(
   '/:id/pdf',
+  pdfLimit,
   asyncHandler(async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) throw new HttpError(404, 'Report not found');
     const item = await MedicalReport.findOne({ _id: req.params.id, ...ownFilter(req) }).lean();

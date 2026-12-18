@@ -1,0 +1,351 @@
+import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, m as motion } from 'framer-motion';
+import { DURATION, EASE } from '../../lib/motion';
+import { Link } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import { FaMagnifyingGlass, FaCopy, FaCheck, FaArrowUpRightFromSquare, FaPlus, FaLink, FaHourglassHalf, FaLinkSlash } from 'react-icons/fa6';
+import api, { errMsg } from '../../lib/api';
+import { fmtDate, fmtClock } from '../../lib/format';
+import { useAuth } from '../../context/AuthContext';
+import { cityName, travelName } from '../../lib/wafid';
+import { PageHeader, Empty, Pagination } from '../../components/admin/ui';
+
+// Wafid's payment link works for 10 minutes; not paid by then, it expires
+const LINK_LIFE = 10 * 60 * 1000;
+const leftOf = (b, now) => (b.linkedAt ? new Date(b.linkedAt).getTime() + LINK_LIFE - now : 0);
+const mmss = (ms) => {
+  const t = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+};
+
+// Under this much time left the badge turns orange and pulses (a link lives 10 minutes, so: every live link)
+const WARN_AT = 10 * 60 * 1000;
+
+/** The link's time left, counting down: orange and pulsing under WARN_AT, red in the last minute */
+function TimeLeft({ left }) {
+  const pct = Math.max(0, Math.min(100, (left / LINK_LIFE) * 100));
+  const last = left < 60_000;
+  const warn = !last && left < WARN_AT;
+  const tone = last ? 'error' : warn ? 'warning' : 'success';
+  return (
+    <span className="inline-flex flex-col gap-1" title="Pay within 10 minutes of making the link, or it expires">
+      <span className={`badge badge-soft badge-sm gap-1.5 font-mono font-bold tabular-nums badge-${tone} ${warn || last ? 'animate-pulse' : ''}`}>
+        <FaHourglassHalf className="size-3" /> {mmss(left)}
+      </span>
+      <span className="h-1 w-16 overflow-hidden rounded-full bg-base-300">
+        {/* shrinks with the time (scaleX: no layout work every second) */}
+        <span className={`block h-full origin-left rounded-full transition-transform duration-1000 ease-linear bg-${tone}`} style={{ transform: `scaleX(${pct / 100})` }} />
+      </span>
+    </span>
+  );
+}
+
+/** Time left, or "Expired": the change fades (the live badge out, the gray one in) */
+function LinkTime({ left }) {
+  const gone = left <= 0;
+  return (
+    <AnimatePresence mode="wait" initial={false}>
+      <motion.span
+        key={gone ? 'gone' : 'live'}
+        className="inline-flex"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: DURATION.slow, ease: EASE }}
+      >
+        {gone ? <Expired /> : <TimeLeft left={left} />}
+      </motion.span>
+    </AnimatePresence>
+  );
+}
+
+/** Copy the link: the icon turns to ✓ with "Copied!" above it for 1.5 seconds */
+function CopyButton({ link, className = 'btn btn-ghost btn-xs' }) {
+  const [done, setDone] = useState(false);
+  const timer = useRef(null);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const copy = () =>
+    navigator.clipboard.writeText(link).then(
+      () => {
+        setDone(true);
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => setDone(false), 1500);
+      },
+      () => window.prompt('Copy the link:', link)
+    );
+  return (
+    <span className={`tooltip tooltip-top ${done ? 'tooltip-open tooltip-success' : ''}`} data-tip={done ? 'Copied!' : 'Copy link'}>
+      <button type="button" className={`${className} ${done ? 'text-success' : ''}`} onClick={copy} aria-label={done ? 'Copied' : 'Copy link'}>
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.span
+            key={done ? 'ok' : 'copy'}
+            className="inline-flex"
+            initial={{ opacity: 0, scale: 0.6 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.6 }}
+            transition={{ duration: DURATION.fast, ease: EASE }}
+          >
+            {done ? <FaCheck /> : <FaCopy />}
+          </motion.span>
+        </AnimatePresence>
+      </button>
+    </span>
+  );
+}
+
+/** Loading: 8 rows shaped like the list, with a light sweeping across them */
+function BookingSkeleton() {
+  const bar = 'rounded-md bg-base-300/70';
+  return (
+    <ul className="divide-y divide-base-300" aria-busy="true" aria-label="Loading bookings">
+      {Array.from({ length: 8 }, (_, i) => (
+        <li key={i} className="relative flex items-center gap-4 overflow-hidden p-3 xl:px-4">
+          <span className={`size-10 shrink-0 ${bar} xl:hidden`} />
+          <span className="min-w-0 flex-1 space-y-2 xl:flex xl:flex-none xl:basis-1/5 xl:flex-col">
+            <span className={`block h-4 w-2/3 ${bar}`} />
+            <span className={`block h-3 w-1/2 ${bar} xl:hidden`} />
+          </span>
+          <span className={`hidden h-4 w-24 ${bar} xl:block`} />
+          <span className={`hidden h-4 w-28 ${bar} xl:block`} />
+          <span className={`hidden h-4 w-40 ${bar} xl:block`} />
+          <span className={`h-6 w-16 ${bar} xl:ml-auto`} />
+          <span className="row-shimmer" style={{ animationDelay: `${i * 60}ms` }} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// Rows come in one after another (30 ms apart); after the 15th they all come at once.
+// An expired row is a faded "shadow" (45%): when its time runs out it fades there slowly.
+const rowIn = (i, gone) => ({
+  initial: { opacity: 0, y: 6 },
+  animate: { opacity: gone ? 0.45 : 1, y: 0, transition: { duration: DURATION.base, ease: EASE, delay: Math.min(i, 15) * 0.03, opacity: { duration: gone ? 0.7 : DURATION.base, ease: EASE, delay: Math.min(i, 15) * 0.03 } } },
+  exit: { opacity: 0, transition: { duration: DURATION.fast, ease: EASE } },
+});
+
+/** The cyan bar that slides in at the left of a row under the mouse */
+const Accent = () => <span aria-hidden="true" className="pointer-events-none absolute inset-y-1.5 left-0 w-1 -translate-x-full rounded-r-full bg-cyan-400 opacity-0 transition duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0 group-hover:opacity-100" />;
+
+function Expired() {
+  return (
+    <span className="badge badge-ghost badge-sm gap-1 whitespace-nowrap" title="Not paid within 10 minutes: Wafid no longer takes this link">
+      <FaLinkSlash className="size-3" /> Expired
+    </span>
+  );
+}
+
+/** Where the booking is for: the city, and the country travelling to ("Barishal · UAE") */
+function Where({ b }) {
+  if (!b.linkCity && !b.linkTravel) return <span className="text-base-content/40">—</span>;
+  const city = cityName(b.linkCountry, b.linkCity) || b.linkCity;
+  const to = travelName(b.linkTravel) || b.linkTravel;
+  return <>{[city, to].filter(Boolean).join(' · ')}</>;
+}
+
+const nameOf = (b) => [b.firstName, b.lastName].filter((x) => x && x !== '.').join(' ') || '—';
+const when = (b) => b.linkedAt || b.updatedAt;
+
+
+/** Wafid booking list: every booking with a pay link. Admin sees everyone's (and who made it), a user their own. */
+export default function WafidBookings() {
+  const { user } = useAuth();
+  const admin = user?.role === 'admin';
+  const [q, setQ] = useState('');
+  const [search, setSearch] = useState('');
+  const [who, setWho] = useState('');
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState(null);
+  // The time now, by the server's clock, every second (for the countdowns)
+  const [skew, setSkew] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now() + skew), 1000);
+    return () => clearInterval(t);
+  }, [skew]);
+
+  // Search 300ms after typing stops
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setSearch(q.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [q]);
+
+  useEffect(() => {
+    let alive = true;
+    api
+      .get('/wafid/bookings', { params: { q: search || undefined, user: who || undefined, page, limit: 20 } })
+      .then((r) => {
+        if (!alive) return;
+        setData(r.data);
+        if (r.data.now) {
+          setSkew(r.data.now - Date.now());
+          setNow(r.data.now);
+        }
+      })
+      .catch((e) => alive && (toast.error(errMsg(e)), setData({ items: [], total: 0, pages: 1, users: [] })));
+    return () => {
+      alive = false;
+    };
+  }, [search, who, page]);
+
+  return (
+    <div>
+      <PageHeader
+        title="Wafid booking list"
+        sub={admin ? 'Every pay link made on Wafid, and who made it' : 'The pay links you made on Wafid'}
+      >
+        <Link to="/wafid" className="btn btn-primary">
+          <FaPlus /> New booking
+        </Link>
+      </PageHeader>
+
+      <div className="rounded-box border border-base-300 bg-base-100">
+        <div className="flex flex-col gap-2 border-b border-base-300 p-3 sm:flex-row sm:items-center sm:p-4">
+          <label className="input w-full sm:max-w-sm">
+            <FaMagnifyingGlass className="opacity-50" />
+            <input type="search" placeholder="Name or passport" value={q} onChange={(e) => setQ(e.target.value)} />
+          </label>
+          {admin && data?.users?.length > 0 && (
+            <select
+              className="select w-full sm:w-56"
+              value={who}
+              onChange={(e) => {
+                setWho(e.target.value);
+                setPage(1);
+              }}
+              aria-label="Made by"
+            >
+              <option value="">Everyone</option>
+              {data.users.map((u) => (
+                <option key={u._id} value={u._id}>
+                  {u.name || 'Deleted user'} ({u.count})
+                </option>
+              ))}
+            </select>
+          )}
+          {data && <span className="whitespace-nowrap text-sm text-base-content/60 sm:ml-auto">{data.total} booking{data.total === 1 ? '' : 's'}</span>}
+        </div>
+
+        {!data ? (
+          <BookingSkeleton />
+        ) : !data.items.length ? (
+          <Empty text={search || who ? 'No booking matches' : 'No pay links yet — make one on “Wafid booking”'} />
+        ) : (
+          <>
+            {/* Computer: table */}
+            <div className="hidden overflow-x-auto xl:block">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Candidate</th>
+                    <th>Passport</th>
+                    <th>City / Country</th>
+                    <th>Pay link</th>
+                    <th>Time left</th>
+                    {admin && <th>Made by</th>}
+                    <th>Linked</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <AnimatePresence initial={true}>
+                  {data.items.map((b, i) => {
+                    const left = leftOf(b, now);
+                    const gone = left <= 0;
+                    return (
+                    <motion.tr key={b._id} layout="position" {...rowIn(i, gone)} className={`group ${gone ? 'grayscale' : 'hover'}`}>
+                      <td className="relative font-medium">
+                        <Accent />
+                        {nameOf(b)}
+                      </td>
+                      <td className="font-mono text-sm">{b.passportNumber}</td>
+                      <td className="whitespace-nowrap text-sm font-medium">
+                        <Where b={b} />
+                      </td>
+                      <td>
+                        {gone ? (
+                          <span className="block max-w-[8.5rem] truncate font-mono text-xs line-through 2xl:max-w-[18rem]" title="Expired">
+                            {String(b.payLink || '').replace(/^https:\/\/(www\.)?/, '')}
+                          </span>
+                        ) : (
+                        <div className="flex items-center gap-1.5">
+                          <a href={b.payLink} target="_blank" rel="noopener noreferrer" className="link link-primary max-w-[8.5rem] truncate font-mono text-xs 2xl:max-w-[18rem]" title={b.payLink}>
+                            {String(b.payLink || '').replace(/^https:\/\/(www\.)?/, '')}
+                          </a>
+                          <CopyButton link={b.payLink} />
+                          <a href={b.payLink} target="_blank" rel="noopener noreferrer" className="btn btn-ghost btn-xs" title="Open on Wafid" aria-label="Open on Wafid">
+                            <FaArrowUpRightFromSquare />
+                          </a>
+                        </div>
+                        )}
+                      </td>
+                      <td>
+                        <LinkTime left={left} />
+                      </td>
+                      {admin && (
+                        <td className="text-sm">
+                          {b.createdBy?.name || 'Deleted user'}
+                          {b.createdBy?.email && <div className="hidden text-xs text-base-content/50 2xl:block">{b.createdBy.email}</div>}
+                        </td>
+                      )}
+                      <td className="whitespace-nowrap text-sm text-base-content/70">
+                        {fmtDate(when(b))}
+                        <div className="text-xs text-base-content/50">{fmtClock(when(b))}</div>
+                      </td>
+                    </motion.tr>
+                    );
+                  })}
+                  </AnimatePresence>
+                </tbody>
+              </table>
+            </div>
+
+            {/* Phone: cards */}
+            <ul className="divide-y divide-base-300 xl:hidden">
+              <AnimatePresence initial={true}>
+              {data.items.map((b, i) => {
+                const left = leftOf(b, now);
+                const gone = left <= 0;
+                return (
+                <motion.li key={b._id} layout="position" {...rowIn(i, gone)} className={`group relative flex items-center gap-3 p-3 ${gone ? 'grayscale' : ''}`}>
+                  <Accent />
+                  <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+                    <FaLink />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium">{nameOf(b)}</p>
+                    <p className="truncate text-xs text-base-content/60">
+                      {b.passportNumber} · {fmtDate(when(b))}
+                    </p>
+                    {(b.linkCity || b.linkTravel) && (
+                      <p className="truncate text-xs text-base-content/60">
+                        <Where b={b} />
+                      </p>
+                    )}
+                    {admin && <p className="truncate text-xs text-base-content/50">by {b.createdBy?.name || 'Deleted user'}</p>}
+                  </div>
+                  {gone ? (
+                    <LinkTime left={left} />
+                  ) : (
+                    <>
+                      <LinkTime left={left} />
+                      <CopyButton link={b.payLink} className="btn btn-ghost btn-sm" />
+                      <a href={b.payLink} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-sm" aria-label="Open on Wafid">
+                        <FaArrowUpRightFromSquare />
+                      </a>
+                    </>
+                  )}
+                </motion.li>
+                );
+              })}
+              </AnimatePresence>
+            </ul>
+          </>
+        )}
+      </div>
+      {data && <Pagination page={data.page} pages={data.pages} onChange={setPage} />}
+    </div>
+  );
+}

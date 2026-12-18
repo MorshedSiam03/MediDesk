@@ -4,7 +4,7 @@ import { FaPlus, FaMinus, FaPen, FaTrash, FaUserShield, FaUser, FaCoins } from '
 import api, { errMsg } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { ROLE_LABEL } from '../../lib/roles';
-import { PageHeader, Modal, Field } from '../../components/admin/ui';
+import { PageHeader, AnimatedModal, Field } from '../../components/admin/ui';
 import { ListSkeleton, LoadError } from '../../components/Skeleton';
 
 const blank = { name: '', email: '', role: 'staff', password: '', active: true, modules: null }; // modules null: all (filled in when the modal opens)
@@ -111,7 +111,7 @@ export default function Users() {
       {!users ? (
         <ListSkeleton rows={3} />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="stagger grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {users.map((u) => (
             <div key={u._id} className={`rounded-3xl border border-base-300/80 bg-base-100 p-5 shadow-sm ${u.active ? '' : 'opacity-60'}`}>
               <div className="flex items-start gap-3">
@@ -178,7 +178,7 @@ export default function Users() {
         </div>
       )}
 
-      <Modal open={Boolean(credit)} onClose={() => setCredit(null)} title={credit ? `Credits — ${credit.user.name}` : 'Credits'}>
+      <AnimatedModal open={Boolean(credit)} onClose={() => setCredit(null)} title={credit ? `Credits — ${credit.user.name}` : 'Credits'}>
         {credit && (
           <form onSubmit={giveCredits} className="grid gap-4">
             <p className="text-sm text-base-content/70">
@@ -246,9 +246,9 @@ export default function Users() {
             </div>
           </form>
         )}
-      </Modal>
+      </AnimatedModal>
 
-      <Modal open={Boolean(modal)} onClose={() => setModal(null)} title={modal?.mode === 'add' ? 'Add user' : 'Edit user'}>
+      <AnimatedModal open={Boolean(modal)} onClose={() => setModal(null)} title={modal?.mode === 'add' ? 'Add user' : 'Edit user'}>
         {f && (
           <form onSubmit={save} className="grid gap-4">
             <Field label="Name">
@@ -308,7 +308,7 @@ export default function Users() {
             </div>
           </form>
         )}
-      </Modal>
+      </AnimatedModal>
     </div>
   );
 }

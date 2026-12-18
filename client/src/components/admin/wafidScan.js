@@ -24,11 +24,17 @@ async function toJpegBase64(file, max = 2000) {
   return url.slice(url.indexOf(',') + 1);
 }
 
-/** AI on the server -> { candidate, verified }; err.code NO_AI | AI_LIMIT | AI_FAILED */
-async function readWithAi(images) {
-  const payload = { images: await Promise.all(images.slice(0, 2).map(async (img) => ({ mimeType: 'image/jpeg', data: await toJpegBase64(img) }))) };
+/** The page images, as the AI gets them */
+const toPayload = async (images) => ({ images: await Promise.all(images.slice(0, 2).map(async (img) => ({ mimeType: 'image/jpeg', data: await toJpegBase64(img) }))) });
+
+/**
+ * AI on the server -> { candidate, verified, sure }; err.code NO_AI | AI_LIMIT | AI_FAILED.
+ * strong: a stronger model reads it again, put together with the first reading.
+ */
+async function readWithAi(payload, first) {
   try {
-    const { data } = await api.post('/wafid/scan', payload, { timeout: 120000 });
+    const body = first ? { ...payload, strong: true, first: { candidate: first.candidate, verified: first.verified } } : payload;
+    const { data } = await api.post('/wafid/scan', body, { timeout: 70000 });
     return data;
   } catch (e) {
     const err = new Error(e.response?.data?.message || e.message);
@@ -59,7 +65,8 @@ function fromMrz(r) {
 /**
  * The scan, for the page to lay out: take(files) reads them; state = { status: idle | scanning | done | failed,
  * progress, ai, found, partial }; previews = the page images (object URLs); rescan(rotations) reads them again turned.
- * onFilled(candidateFields) gets what was read.
+ * onFilled(candidateFields, mrzOnly, verified) gets what was read; verified.passportNumber / lastName / firstName
+ * are true only when the printed text and the MRZ agree.
  */
 export function useWafidScan(onFilled) {
   const [state, setState] = useState({ status: 'idle', progress: 0, found: 0 });
@@ -70,6 +77,8 @@ export function useWafidScan(onFilled) {
   filled.current = onFilled;
 
   const run = async (files, isPages = false) => {
+    const t0 = Date.now();
+    const secs = () => Math.max(0.1, (Date.now() - t0) / 1000);
     setState({ status: 'scanning', progress: 1, found: 0, ai: true });
     try {
       const { scanPassport, pdfToImages } = await import('../../lib/passportScan');
@@ -80,19 +89,34 @@ export function useWafidScan(onFilled) {
       pagesRef.current = images;
       if (!isPages) setPreviews(images.map((img) => URL.createObjectURL(img)));
 
+      // AI: a fast model first; when it is not sure of the passport number or a name, or missed a field,
+      // a stronger model reads it again (the page never has to be typed by hand if the AI can read it)
+      let ai = null;
+      let lastErr = null;
+      const payload = await toPayload(images);
       try {
-        const { candidate } = await readWithAi(images);
-        const found = Object.keys(candidate || {}).length;
-        if (found >= 3) {
-          filled.current(candidate, false);
-          setState({ status: 'done', progress: 100, found, ai: true });
-          toast.success('Read from the passport — please check the highlighted fields');
-          return;
-        }
+        const r = await readWithAi(payload);
+        if (Object.keys(r.candidate || {}).length >= 3) ai = r;
       } catch (e) {
-        if (e.code === 'AI_LIMIT') toast('AI limit for today is used up — using the slower reader', { icon: 'ℹ️' });
-        else if (e.code !== 'NO_AI') toast(`AI could not read it (${e.message}) — using the slower reader`, { icon: 'ℹ️' });
+        lastErr = e;
       }
+      if (!ai?.sure && lastErr?.code !== 'NO_AI') {
+        setState((s) => ({ ...s, strong: true }));
+        try {
+          const r = await readWithAi(payload, ai || { candidate: {}, verified: {} });
+          if (Object.keys(r.candidate || {}).length >= 3) ai = r;
+        } catch (e) {
+          lastErr = ai ? null : e; // the first reading still stands
+        }
+      }
+      if (ai) {
+        filled.current(ai.candidate, false, ai.verified || {});
+        setState({ status: 'done', progress: 100, found: Object.keys(ai.candidate).length, ai: true, secs: secs() });
+        toast.success(ai.sure ? 'Read from the passport — passport number and name verified' : 'Read from the passport — please verify the fields marked in red');
+        return;
+      }
+      if (lastErr?.code === 'AI_LIMIT') toast('AI limit for today is used up — using the slower reader', { icon: 'ℹ️' });
+      else if (lastErr && lastErr.code !== 'NO_AI') toast(`AI could not read it (${lastErr.message}) — using the slower reader`, { icon: 'ℹ️' });
 
       // Without AI: the MRZ lines, read in the browser
       setState((s) => ({ ...s, ai: false }));
@@ -110,8 +134,9 @@ export function useWafidScan(onFilled) {
         setState({ status: 'failed', progress: 100, found: 0 });
         return toast.error('Could not read the passport — please type the details');
       }
-      filled.current(best, true);
-      setState({ status: 'done', progress: 100, found, partial: true });
+      // One reading only (no printed text to compare with): passport number and names must be checked by hand
+      filled.current(best, true, {});
+      setState({ status: 'done', progress: 100, found, partial: true, secs: secs() });
       toast.success('Read the MRZ — type the issue date and place');
     } catch (e) {
       console.error(e);

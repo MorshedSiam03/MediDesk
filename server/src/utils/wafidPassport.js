@@ -2,7 +2,7 @@
 // Gemini (vision). Separate from the MiGRAMS reader (geminiPassport.js): only the Gemini call (gemini.js) is shared.
 // Does nothing without GEMINI_API_KEY (the client then reads the MRZ in the browser).
 
-import { askGeminiJson, geminiKeySet } from './gemini.js';
+import { askGeminiJson, geminiKeySet, STRONG_MODELS } from './gemini.js';
 export const wafidAiEnabled = geminiKeySet;
 
 const FIELDS = {
@@ -86,6 +86,21 @@ export function toDdMmYyyy(v) {
   return `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}/${y}`;
 }
 
+/** "DD/MM/YYYY" issue and expiry dates 5 or 10 years apart (on the same day, or the day before) */
+const parseDay = (v) => {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(v || '');
+  return m ? new Date(Date.UTC(+m[3], +m[2] - 1, +m[1])) : null;
+};
+export function fitsTerm(issue, expiry) {
+  const a = parseDay(issue), b = parseDay(expiry);
+  if (!a || !b) return false;
+  return [5, 10].some((y) => {
+    const end = new Date(Date.UTC(a.getUTCFullYear() + y, a.getUTCMonth(), a.getUTCDate()));
+    const diff = Math.round((b - end) / 86_400_000);
+    return diff === 0 || diff === -1;
+  });
+}
+
 /** Gemini answer -> Wafid candidate fields (only those found) */
 export function toCandidate(r) {
   const mrz = fromLine2(r.mrzLine2);
@@ -115,13 +130,91 @@ export function toCandidate(r) {
   const aiNid = String(r.personalNumber || '').replace(/\D/g, '');
   const m = mrz.personalNumber;
   set('nationalId', m && !(aiNid.length > m.length && aiNid.startsWith(m)) ? m : /^\d{10,17}$/.test(aiNid) ? aiNid : '');
-  return { candidate: out, verified: { passportNumber: Boolean(mrz.passportNumber), dateOfBirth: Boolean(mrz.dateOfBirth) } };
+  // Passport number and names must be right: "verified" only when two separate readings agree.
+  // Passport number: the printed number = the MRZ's (and the MRZ check digit is right).
+  const letters = (v) => up(v).replace(/[^A-Z]/g, '');
+  const aiPn = String(r.passportNumber || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const pnOk = Boolean(mrz.passportNumber) && aiPn === mrz.passportNumber && out.passportNumber === mrz.passportNumber;
+  // Names: the printed name = the MRZ line's (no check digit there, so both must say the same).
+  // A long name cut short in the MRZ: the printed one must start with it.
+  const nameOk = (ai, m) => {
+    if (!names.surname && !names.givenNames) return false; // no MRZ name read
+    const a = letters(ai), b = letters(m);
+    return names.cut ? a.startsWith(b) && b.length > 0 : a === b;
+  };
+  // The other fields: the printed text and the MRZ (with its check digit) must say the same
+  const aiSex = up(r.sex).slice(0, 1);
+  const aiExp = toDdMmYyyy(r.dateOfExpiry);
+  const expOk = Boolean(mrz.dateOfExpiry) && aiExp === mrz.dateOfExpiry;
+  // Issue date (not in the MRZ): a passport runs 5 or 10 years, so it must fit the verified expiry date
+  const issueOk = expOk && Boolean(out.passportIssueDate) && fitsTerm(out.passportIssueDate, out.passportExpiryDate);
+  // National ID: the MRZ's personal number (check digit right) = the printed one (a 17-digit one starts with it)
+  const nidOk = Boolean(m) && Boolean(out.nationalId) && (aiNid === m || (aiNid.length > m.length && aiNid.startsWith(m) && out.nationalId === aiNid));
+  const verified = {
+    passportNumber: pnOk,
+    lastName: pnOk && nameOk(r.surname, names.surname),
+    firstName: pnOk && nameOk(r.givenNames, names.givenNames),
+    dateOfBirth: Boolean(mrz.dateOfBirth) && toDdMmYyyy(r.dateOfBirth) === mrz.dateOfBirth,
+    gender: Boolean(mrz.sex) && aiSex === mrz.sex,
+    passportExpiryDate: expOk,
+    passportIssueDate: issueOk,
+    nationalId: nidOk,
+  };
+  for (const k of Object.keys(verified)) if (!verified[k]) delete verified[k];
+  return { candidate: out, verified };
 }
 
 /**
  * images: [{ mimeType: 'image/jpeg', data: <base64> }, ...]
  * -> { candidate, verified }   (throws on error: err.status 429 = limit reached)
  */
+const SENSITIVE = ['passportNumber', 'lastName', 'firstName'];
+const WANTED = ['lastName', 'firstName', 'passportNumber', 'dateOfBirth', 'gender', 'passportIssueDate', 'passportExpiryDate', 'passportIssuePlace', 'nationalId'];
+const sure = (r) => SENSITIVE.every((k) => r.verified[k]) && WANTED.every((k) => r.candidate[k]);
+
+/**
+ * First reading, with a fast model: images [{ mimeType, data: <base64> }] -> { candidate, verified, model, sure }.
+ * sure = the passport number and both names verified and every field found; if not, the page asks for
+ * readWafidPassportStrong. (Two requests, so each stays under the server's 60 s limit.)
+ * Throws on error: err.status 429 = limit reached.
+ */
 export async function readWafidPassport(images) {
-  return toCandidate(await askGeminiJson(PROMPT, images, Object.keys(FIELDS), 'wafid scan'));
+  const raw = await askGeminiJson(PROMPT, images, Object.keys(FIELDS), 'wafid scan', { budgetMs: 45_000, tryMs: 25_000 });
+  const r = toCandidate(raw);
+  return { ...r, model: raw.model, sure: sure(r) };
+}
+
+/**
+ * Second look, when the first reading was not sure: more models read the page at the same time
+ * (a stronger one and a different fast one; each within the server's 60 s), and all readings are put together.
+ * The passport number or a name is verified when one reading's printed text matches its MRZ,
+ * or two different readings say exactly the same.
+ */
+export async function readWafidPassportStrong(images, first) {
+  const models = STRONG_MODELS();
+  const got = await Promise.allSettled(
+    models.map((m) => askGeminiJson(PROMPT, images, Object.keys(FIELDS), `wafid scan (${m})`, { models: [m], budgetMs: 50_000, tryMs: 50_000 }))
+  );
+  // Stronger first (the order of STRONG_MODELS), the first reading last
+  const readings = got.filter((g) => g.status === 'fulfilled').map((g) => ({ ...toCandidate(g.value), model: g.value.model }));
+  if (!readings.length) throw got[0].reason;
+  if (first?.candidate && Object.keys(first.candidate).length) readings.push({ candidate: first.candidate, verified: first.verified || {}, model: 'first' });
+
+  const candidate = {};
+  const verified = {};
+  for (const k of WANTED) {
+    const values = readings.map((r) => r.candidate[k]).filter(Boolean);
+    if (!values.length) continue;
+    // A reading that checked itself (printed = MRZ), or two readings that say the same
+    const self = readings.find((r) => r.candidate[k] && r.verified[k] && r.model !== 'first') || readings.find((r) => r.candidate[k] && r.verified[k]);
+    const agreed = values.find((v, i) => values.indexOf(v) !== i); // said by two readings
+    candidate[k] = self ? self.candidate[k] : agreed || values[0];
+    if (self || agreed) verified[k] = true;
+  }
+  return {
+    candidate,
+    verified,
+    model: readings.filter((r) => r.model !== 'first').map((r) => r.model).join(' + '),
+    sure: SENSITIVE.every((k) => verified[k]) && WANTED.every((k) => candidate[k]),
+  };
 }

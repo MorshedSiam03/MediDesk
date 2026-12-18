@@ -6,6 +6,7 @@ import NeedCredit from './components/admin/NeedCredit';
 import Login from './pages/Login';
 import Layout from './pages/admin/Layout';
 import { DetailSkeleton } from './components/Skeleton';
+import { PageRoutes } from './components/PageRoutes';
 
 const Dashboard = lazy(() => import('./pages/admin/Dashboard'));
 const Migrams = lazy(() => import('./pages/admin/Migrams'));
@@ -13,6 +14,7 @@ const MigramsForm = lazy(() => import('./pages/admin/MigramsForm'));
 const Reports = lazy(() => import('./pages/admin/Reports'));
 const ReportForm = lazy(() => import('./pages/admin/ReportForm'));
 const Wafid = lazy(() => import('./pages/admin/Wafid'));
+const WafidBookings = lazy(() => import('./pages/admin/WafidBookings'));
 const Users = lazy(() => import('./pages/admin/Users'));
 const Activity = lazy(() => import('./pages/admin/Activity'));
 const Profile = lazy(() => import('./pages/admin/Profile'));
@@ -72,7 +74,7 @@ export default function App() {
           path="/*"
           element={
             <Suspense fallback={<DetailSkeleton />}>
-              <Routes>
+              <PageRoutes>
                 <Route index element={<Home />} />
                 <Route path="migrams" element={<NeedModule k="migrams"><Migrams /></NeedModule>} />
                 <Route path="migrams/new" element={<NeedModule k="migrams"><NeedCredit what="MiGRAMS form" back="/migrams"><MigramsForm /></NeedCredit></NeedModule>} />
@@ -81,11 +83,12 @@ export default function App() {
                 <Route path="reports/new" element={<NeedModule k="reports"><NeedCredit what="medical report" back="/reports"><ReportForm /></NeedCredit></NeedModule>} />
                 <Route path="reports/:id" element={<NeedModule k="reports"><ReportForm /></NeedModule>} />
                 <Route path="wafid" element={<NeedModule k="wafid"><Wafid /></NeedModule>} />
+                <Route path="wafid/bookings" element={<NeedModule k="wafid"><WafidBookings /></NeedModule>} />
                 <Route path="profile" element={<Profile />} />
                 <Route path="users" element={<AdminOnly><Users /></AdminOnly>} />
                 <Route path="activity" element={<AdminOnly><Activity /></AdminOnly>} />
                 <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
+              </PageRoutes>
             </Suspense>
           }
         />

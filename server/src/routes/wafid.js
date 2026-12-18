@@ -1,9 +1,13 @@
 import { Router } from 'express';
 import WafidCandidate from '../models/WafidCandidate.js';
-import { protect } from '../middleware/auth.js';
-import { asyncHandler, HttpError } from '../utils/helpers.js';
+import { protect, ownFilter } from '../middleware/auth.js';
+import { asyncHandler, HttpError, escapeRegex, isImageData } from '../utils/helpers.js';
+import { spendCredit } from '../utils/credits.js';
+import { aiBurstLimit, aiDailyLimit, logAiUse } from '../middleware/security.js';
+import { logActivity } from '../utils/activity.js';
+import User from '../models/User.js';
 import { needModule } from '../utils/modules.js';
-import { wafidAiEnabled, readWafidPassport } from '../utils/wafidPassport.js';
+import { wafidAiEnabled, readWafidPassport, readWafidPassportStrong } from '../utils/wafidPassport.js';
 
 // Wafid (GCC medical) booking helper: the candidate details MediDesk fills into Wafid's booking form.
 const router = Router();
@@ -28,22 +32,107 @@ router.get(
 );
 
 // Read the passport's data page with AI: only what Wafid's form needs. { images: [{ mimeType, data: base64 }] } (max 2)
+// -> { candidate, verified, model, sure }. Not sure: the page asks again with strong: true and the first reading
+// ({ first: { candidate, verified } }), and a stronger model reads it (two requests: each under 60 s).
 // Without a key: 503 + code NO_AI, and the client reads the MRZ in the browser.
 router.post(
   '/scan',
+  aiBurstLimit,
+  aiDailyLimit,
+  logAiUse,
   asyncHandler(async (req, res) => {
     if (!wafidAiEnabled()) return res.status(503).json({ code: 'NO_AI', message: 'AI passport reading is not set up' });
     const images = (Array.isArray(req.body?.images) ? req.body.images : [])
       .slice(0, 2)
-      .filter((i) => ['image/jpeg', 'image/png', 'image/webp'].includes(i?.mimeType) && typeof i.data === 'string' && i.data.length > 100);
+      .filter((i) => ['image/jpeg', 'image/png', 'image/webp'].includes(i?.mimeType) && typeof i.data === 'string' && i.data.length > 100 && isImageData(i.data, i.mimeType));
     if (!images.length) throw new HttpError(400, 'No passport image');
     try {
-      res.json(await readWafidPassport(images));
+      if (!req.body?.strong) return res.json(await readWafidPassport(images));
+      // The first reading, as the page got it: only text fields and true/false
+      const f = req.body.first || {};
+      const first = {
+        candidate: Object.fromEntries(Object.entries(f.candidate || {}).filter(([k, v]) => /^[a-zA-Z]{2,30}$/.test(k) && typeof v === 'string' && v.length <= 60)),
+        verified: Object.fromEntries(Object.entries(f.verified || {}).filter(([k, v]) => /^[a-zA-Z]{2,30}$/.test(k) && v === true)),
+      };
+      res.json(await readWafidPassportStrong(images, first));
     } catch (e) {
       console.error('[wafid scan]', e.status || '', e.message);
       const limit = e.status === 429;
       res.status(limit ? 429 : 502).json({ code: limit ? 'AI_LIMIT' : 'AI_FAILED', message: limit ? 'AI daily limit reached' : String(e.message || 'AI error').slice(0, 200) });
     }
+  })
+);
+
+// Credits: "Fill on Wafid" and "Create Pay Link" use 1 credit each (admins: free).
+// { passport, kind: 'fill' | 'link' } -> { credits } (402 when there is none left).
+// A pay link's credit is given back (POST /refund) if no link comes within 15 minutes of taking it.
+const LINK_REFUND_MS = 15 * 60 * 1000;
+router.post(
+  '/charge',
+  asyncHandler(async (req, res) => {
+    const passportNumber = cleanPassport(req.body?.passport);
+    if (passportNumber.length < 5) throw new HttpError(400, 'Enter the passport number');
+    const kind = req.body?.kind === 'link' ? 'link' : 'fill';
+    const credit = await spendCredit(req);
+    if (kind === 'link' && credit.credits !== null) {
+      await WafidCandidate.updateOne({ createdBy: req.user._id, passportNumber }, { $set: { linkCharge: new Date() } }, { upsert: true });
+    }
+    logActivity(req, kind === 'link' ? 'wafid.link' : 'wafid.fill', { type: 'wafid', label: passportNumber }, credit.credits === null ? 'Admin: free' : `1 credit · Balance: ${credit.credits}`);
+    res.json({ credits: credit.credits });
+  })
+);
+
+// "Create Pay Link" failed: give its credit back (only a credit taken for it in the last 15 minutes, and only once)
+router.post(
+  '/refund',
+  asyncHandler(async (req, res) => {
+    const passportNumber = cleanPassport(req.body?.passport);
+    const c = await WafidCandidate.findOneAndUpdate(
+      { createdBy: req.user._id, passportNumber, linkCharge: { $gte: new Date(Date.now() - LINK_REFUND_MS) } },
+      { $set: { linkCharge: null } }
+    );
+    if (!c) return res.json({ refunded: false, credits: null });
+    const user = await User.findByIdAndUpdate(req.user._id, { $inc: { credits: 1 } }, { new: true });
+    logActivity(req, 'wafid.refund', { type: 'wafid', label: passportNumber }, `No link came: 1 credit back · Balance: ${user.credits}`);
+    res.json({ refunded: true, credits: user.credits });
+  })
+);
+
+// The booking list: every candidate with a pay link, newest first. Admin sees everyone's (with who made it),
+// a user only their own. ?q= name / passport, ?user= one user's (admin), ?page=
+router.get(
+  '/bookings',
+  asyncHandler(async (req, res) => {
+    const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 100);
+    const page = Math.max(Number(req.query.page) || 1, 1);
+    const q = String(req.query.q || '').trim();
+    const filter = { ...ownFilter(req), payLink: { $gt: '' } };
+    if (!filter.createdBy && /^[a-f0-9]{24}$/.test(String(req.query.user || ''))) filter.createdBy = req.query.user;
+    if (q) {
+      const re = new RegExp(escapeRegex(q), 'i');
+      filter.$or = [{ firstName: re }, { lastName: re }, { passportNumber: re }];
+    }
+    const [items, total, users] = await Promise.all([
+      WafidCandidate.find(filter, 'passportNumber firstName lastName gender visaType payLink linkedAt linkCountry linkCity linkTravel createdAt updatedAt createdBy')
+        .sort({ linkedAt: -1, updatedAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .populate('createdBy', 'name email')
+        .lean(),
+      WafidCandidate.countDocuments(filter),
+      // Admin: who has made links (for the user filter)
+      ownFilter(req).createdBy
+        ? []
+        : WafidCandidate.aggregate([
+            { $match: { payLink: { $gt: '' } } },
+            { $group: { _id: '$createdBy', count: { $sum: 1 } } },
+            { $lookup: { from: 'users', localField: '_id', foreignField: '_id', as: 'u' } },
+            { $project: { _id: 1, count: 1, name: { $arrayElemAt: ['$u.name', 0] } } },
+            { $sort: { name: 1 } },
+          ]),
+    ]);
+    // now: the server's clock, so the page's 10-minute countdowns do not depend on the computer's own clock
+    res.json({ items, total, page, pages: Math.max(Math.ceil(total / limit), 1), users, now: Date.now() });
   })
 );
 
@@ -55,6 +144,17 @@ router.put(
     if (passportNumber.length < 5) throw new HttpError(400, 'Enter the passport number');
     const set = {};
     for (const k of FIELDS) if (req.body[k] !== undefined) set[k] = String(req.body[k] ?? '').trim();
+    // A new pay link: note when, for the booking list
+    if (set.payLink) {
+      const before = await WafidCandidate.findOne({ createdBy: req.user._id, passportNumber }, 'payLink').lean();
+      if (before?.payLink !== set.payLink) set.linkedAt = new Date();
+      set.linkCharge = null; // the credit "Create Pay Link" took is used
+      // Where the booking is for (the user's Settings when the link was made)
+      const where = req.body.linkedFor || {};
+      set.linkCountry = /^[A-Z]{2,3}$/.test(where.country) ? where.country : '';
+      set.linkCity = /^\d{1,6}$/.test(String(where.city || '')) ? String(where.city) : '';
+      set.linkTravel = /^[A-Z]{2,3}$/.test(where.traveledCountry) ? where.traveledCountry : '';
+    }
     const candidate = await WafidCandidate.findOneAndUpdate(
       { createdBy: req.user._id, passportNumber },
       { $set: set },

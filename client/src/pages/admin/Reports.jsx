@@ -5,7 +5,7 @@ import { FaPlus, FaMagnifyingGlass, FaFilePdf, FaPen, FaNotesMedical, FaEye } fr
 import api, { errMsg, getPrivateFile } from '../../lib/api';
 import { fmtDate } from '../../lib/format';
 import { downloadReportPdf } from '../../lib/reports';
-import { PageHeader, Empty, Pagination, Modal } from '../../components/admin/ui';
+import { PageHeader, Empty, Pagination, AnimatedModal } from '../../components/admin/ui';
 import PdfPage from '../../components/admin/PdfPage';
 import { ListSkeleton } from '../../components/Skeleton';
 
@@ -29,7 +29,7 @@ function ViewReport({ report, onClose, onDownload }) {
     };
   }, [report]);
   return (
-    <Modal open={!!report} onClose={onClose} title={report ? `${report.name} · ${report.passportNumber}` : ''} wide>
+    <AnimatedModal open={!!report} onClose={onClose} title={report ? `${report.name} · ${report.passportNumber}` : ''} wide>
       {error ? (
         <p className="rounded-xl bg-error/10 p-3 text-sm text-error">{error}</p>
       ) : pdf ? (
@@ -49,7 +49,7 @@ function ViewReport({ report, onClose, onDownload }) {
           </button>
         )}
       </div>
-    </Modal>
+    </AnimatedModal>
   );
 }
 
@@ -129,7 +129,7 @@ export default function Reports() {
         ) : (
           <>
             {/* Computer: table */}
-            <div className="hidden overflow-x-auto md:block">
+            <div className="hidden overflow-x-auto xl:block">
               <table className="table">
                 <thead>
                   <tr>
@@ -142,7 +142,7 @@ export default function Reports() {
                     <th className="text-right">PDF</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="stagger">
                   {data.items.map((r) => (
                     <tr key={r._id} className="hover">
                       <td>
@@ -179,7 +179,7 @@ export default function Reports() {
             </div>
 
             {/* Phone: cards */}
-            <ul className="divide-y divide-base-300 md:hidden">
+            <ul className="stagger divide-y divide-base-300 xl:hidden">
               {data.items.map((r) => (
                 <li key={r._id} className="flex items-center gap-3 p-3">
                   <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">

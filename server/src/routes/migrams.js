@@ -1,9 +1,10 @@
 import { Router } from 'express';
 import MigramsForm from '../models/MigramsForm.js';
 import { protect, adminOnly, isAdmin, ownFilter } from '../middleware/auth.js';
-import { asyncHandler, HttpError, escapeRegex } from '../utils/helpers.js';
+import { asyncHandler, HttpError, escapeRegex, isImageData } from '../utils/helpers.js';
 import { logActivity, diffFields } from '../utils/activity.js';
 import { spendCredit } from '../utils/credits.js';
+import { aiBurstLimit, aiDailyLimit, logAiUse, pdfLimit } from '../middleware/security.js';
 import { rememberAgency } from '../utils/agency.js';
 import { buildFwiPdf, FWI_FIELDS } from '../utils/fwiPdf.js';
 import { needModule } from '../utils/modules.js';
@@ -96,11 +97,14 @@ router.get(
 // Without a key: 503 + code NO_AI, and the client runs the browser OCR.
 router.post(
   '/scan',
+  aiBurstLimit,
+  aiDailyLimit,
+  logAiUse,
   asyncHandler(async (req, res) => {
     if (!geminiEnabled()) return res.status(503).json({ code: 'NO_AI', message: 'AI passport reading is not set up' });
     const images = (Array.isArray(req.body?.images) ? req.body.images : [])
       .slice(0, 4)
-      .filter((i) => ['image/jpeg', 'image/png', 'image/webp'].includes(i?.mimeType) && typeof i.data === 'string' && i.data.length > 100);
+      .filter((i) => ['image/jpeg', 'image/png', 'image/webp'].includes(i?.mimeType) && typeof i.data === 'string' && i.data.length > 100 && isImageData(i.data, i.mimeType));
     if (!images.length) throw new HttpError(400, 'No passport image');
     try {
       res.json(await readPassportWithGemini(images));
@@ -115,6 +119,7 @@ router.post(
 // PDF of a form that is not saved yet (Preview button)
 router.post(
   '/preview',
+  pdfLimit,
   asyncHandler(async (req, res) => {
     await sendPdf(res, pick(req.body), true);
   })
@@ -131,6 +136,7 @@ router.get(
 
 router.get(
   '/:id/pdf',
+  pdfLimit,
   asyncHandler(async (req, res) => {
     const item = await MigramsForm.findOne({ _id: req.params.id, ...ownFilter(req) }).lean();
     if (!item) throw new HttpError(404, 'Form not found');

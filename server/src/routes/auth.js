@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
+import bcrypt from 'bcryptjs';
 import User from '../models/User.js';
+import ActivityLog from '../models/ActivityLog.js';
 import { protect, signToken } from '../middleware/auth.js';
 import { asyncHandler, HttpError } from '../utils/helpers.js';
 import { checkPassword } from '../utils/password.js';
@@ -18,27 +20,68 @@ const loginLimiter = rateLimit({
   message: { message: 'Too many failed attempts, try again in 15 minutes' },
 });
 
+// Per account, from every IP together: stops someone trying many passwords on one email from many
+// computers. Same answer whether the email exists or not, so it does not tell which emails are real.
+const accountLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 8,
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => 'acct:' + String(req.body?.email || '').toLowerCase().trim().slice(0, 320),
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (req, res, _next, opts) => {
+    const email = String(req.body?.email || '').toLowerCase().trim().slice(0, 320);
+    logActivity(req, 'auth.login_blocked', { type: 'auth', label: email });
+    res.status(opts.statusCode).json({ message: 'Too many failed attempts on this account, try again in 15 minutes' });
+  },
+});
+
+// Checked against when the email is not found, so a wrong email takes as long as a wrong password
+// (otherwise the time taken would show which emails have an account)
+const DUMMY_HASH = bcrypt.hashSync('not-a-real-password-' + Math.random(), 12);
+
 export const publicUser = (u) => ({ id: u._id, name: u.name, email: u.email, role: u.role, credits: u.credits || 0, agency: u.agency || {}, reportAgency: u.reportAgency || {}, wafid: u.wafid || {}, modules: userModules(u) });
 
 router.post(
   '/login',
   loginLimiter,
+  accountLimiter,
   asyncHandler(async (req, res) => {
-    const email = String(req.body.email || '').toLowerCase().trim();
-    const password = String(req.body.password || '');
+    const email = String(req.body.email || '').toLowerCase().trim().slice(0, 320);
+    const password = String(req.body.password || '').slice(0, 200);
     if (!email || !password) throw new HttpError(400, 'Email and password are required');
 
     const user = await User.findOne({ email }).select('+password');
-    if (!user || !user.active || !(await user.comparePassword(password))) {
+    const ok = user ? await user.comparePassword(password) : await bcrypt.compare(password, DUMMY_HASH);
+    if (!user || !user.active || !ok) {
       logActivity(req, 'auth.login_failed', { type: 'auth', label: email, actorName: user?.name || '' });
       throw new HttpError(401, 'Invalid email or password');
     }
-    logActivity({ user, ip: req.ip }, 'auth.login', { type: 'auth', id: user._id, label: user.email });
+    // A login from an IP this account has not used in 60 days is marked, so an admin can spot it
+    const seen = await ActivityLog.exists({ user: user._id, action: 'auth.login', ip: req.ip, createdAt: { $gte: new Date(Date.now() - 60 * 864e5) } });
+    logActivity({ user, ip: req.ip }, 'auth.login', { type: 'auth', id: user._id, label: user.email }, seen ? '' : `New IP: ${req.ip}`);
     res.json({ token: signToken(user), user: publicUser(user) });
   })
 );
 
 router.get('/me', protect, (req, res) => res.json({ user: publicUser(req.user) }));
+
+// Log out (this device throws its token away; this only records it)
+router.post('/logout', protect, (req, res) => {
+  logActivity(req, 'auth.logout', { type: 'auth', id: req.user._id, label: req.user.email });
+  res.json({ ok: true });
+});
+
+// Log out on all devices: every token made before now stops working. This device gets a new one.
+router.post(
+  '/logout-all',
+  protect,
+  asyncHandler(async (req, res) => {
+    const user = await User.findByIdAndUpdate(req.user._id, { $inc: { sessionVersion: 1 } }, { new: true });
+    logActivity(req, 'auth.logout_all', { type: 'auth', id: user._id, label: user.email });
+    res.json({ token: signToken(user), user: publicUser(user) });
+  })
+);
 
 // My Profile: change my name / password
 router.put(

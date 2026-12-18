@@ -7,6 +7,7 @@ import compression from 'compression';
 import rateLimit from 'express-rate-limit';
 import { connectDB } from './config/db.js';
 import { notFound, errorHandler } from './middleware/error.js';
+import { rejectInjection, noStore } from './middleware/security.js';
 import authRoutes from './routes/auth.js';
 import userRoutes from './routes/users.js';
 import dashboardRoutes from './routes/dashboard.js';
@@ -21,13 +22,32 @@ for (const key of ['MONGODB_URI', 'JWT_SECRET']) {
     process.exit(1);
   }
 }
+// A short or sample JWT secret can be guessed, and then anyone can make a login token
+if (process.env.JWT_SECRET.length < 32 || /change_this/i.test(process.env.JWT_SECRET)) {
+  console.warn('[security] JWT_SECRET is short or the sample one: set a long random one (see .env.example)');
+}
 
 const app = express();
 app.set('trust proxy', 1); // behind Nginx on the VPS
+app.disable('x-powered-by');
+// ?a[b]=c stays the text "c" under a[b], never an object: no {$ne: …} from the address bar
+app.set('query parser', 'simple');
 
 const allowedOrigins = (process.env.CLIENT_URL || '').split(',').map((s) => s.trim()).filter(Boolean);
 
-app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+    // The API only answers JSON and PDFs: nothing may run, load or frame anything from it
+    contentSecurityPolicy: { useDefaults: false, directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'none'"], formAction: ["'none'"] } },
+    frameguard: { action: 'deny' },
+    strictTransportSecurity: { maxAge: 63072000, includeSubDomains: true },
+  })
+);
+app.use((_req, res, next) => {
+  res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+  next();
+});
 app.use(
   cors({
     origin: (origin, cb) => {
@@ -44,6 +64,7 @@ app.use('/api/migrams/scan', express.json({ limit: '12mb' })); // passport image
 app.use('/api/wafid/scan', express.json({ limit: '12mb' }));
 app.use('/api/reports', express.json({ limit: '4mb' })); // worker photo, clinic logo, signature (base64)
 app.use(express.json({ limit: '1mb' }));
+app.use('/api', noStore, rejectInjection);
 if (process.env.NODE_ENV !== 'test') app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, app: 'medidesk' }));

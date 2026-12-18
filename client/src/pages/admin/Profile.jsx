@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import toast from 'react-hot-toast';
-import { FaFloppyDisk, FaLock, FaUser } from 'react-icons/fa6';
+import { FaFloppyDisk, FaLock, FaRightFromBracket, FaUser } from 'react-icons/fa6';
 import api, { errMsg, tokenStore } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { ROLE_LABEL } from '../../lib/roles';
@@ -22,6 +22,22 @@ export default function Profile() {
       setUser(data.user);
       if (what === 'pw') setPw({ currentPassword: '', newPassword: '', again: '' });
       toast.success(what === 'pw' ? 'Password changed' : 'Saved');
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setBusy('');
+    }
+  };
+
+  // Every other phone / computer signed in to this account has to log in again
+  const logoutAll = async () => {
+    if (!window.confirm('Log out on every other device? They will have to log in again.')) return;
+    setBusy('all');
+    try {
+      const { data } = await api.post('/auth/logout-all');
+      tokenStore.set(data.token);
+      setUser(data.user);
+      toast.success('Logged out on every other device');
     } catch (e) {
       toast.error(errMsg(e));
     } finally {
@@ -82,6 +98,18 @@ export default function Profile() {
             </button>
           </div>
         </form>
+
+        <section className={card}>
+          <h2 className="mb-1 flex items-center gap-2 font-display text-lg font-bold">
+            <FaRightFromBracket className="text-primary" /> Devices
+          </h2>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-base-content/55">Lost a phone, or logged in on someone else's computer? Log out there from here. This device stays logged in.</p>
+            <button type="button" className="btn btn-outline shrink-0" onClick={logoutAll} disabled={!!busy}>
+              {busy === 'all' ? <span className="loading loading-spinner loading-sm" /> : <FaRightFromBracket />} Log out on all other devices
+            </button>
+          </div>
+        </section>
       </div>
     </div>
   );

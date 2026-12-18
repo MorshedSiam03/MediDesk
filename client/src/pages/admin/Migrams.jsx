@@ -72,7 +72,7 @@ export default function Migrams() {
         ) : (
           <>
             {/* Computer: table */}
-            <div className="hidden overflow-x-auto md:block">
+            <div className="hidden overflow-x-auto xl:block">
               <table className="table">
                 <thead>
                   <tr>
@@ -84,7 +84,7 @@ export default function Migrams() {
                     <th className="text-right">PDF</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="stagger">
                   {data.items.map((f) => (
                     <tr key={f._id} className="hover">
                       <td>
@@ -123,7 +123,7 @@ export default function Migrams() {
             </div>
 
             {/* Phone: cards */}
-            <ul className="divide-y divide-base-300 md:hidden">
+            <ul className="stagger divide-y divide-base-300 xl:hidden">
               {data.items.map((f) => (
                 <li key={f._id} className="flex items-center gap-3 p-3">
                   <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">

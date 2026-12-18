@@ -131,11 +131,20 @@ export const wafidLink = (c, s, submit, job) =>
 
 /** The extension's version, if it is installed (it marks MediDesk's pages); background saving needs 1.4 or later */
 export const wafidExtVersion = () => (typeof document === 'undefined' ? '' : document.documentElement.getAttribute('data-md-wafid-ext') || '');
-export const WAFID_EXT_VERSION = '1.4.2';
+export const WAFID_EXT_VERSION = '1.5.0';
 export const canSaveInBackground = () => {
   const [a, b] = wafidExtVersion().split('.').map(Number);
   return a > 1 || (a === 1 && b >= 4);
 };
+
+/**
+ * Asks the extension (v1.5+) to open Wafid's booking page ahead of time, in a minimized window: Wafid takes
+ * about 7 s to send it, so "Create Pay Link" is that much quicker. Asking again while one is ready does nothing.
+ */
+export function warmWafid() {
+  const [a, b] = wafidExtVersion().split('.').map(Number);
+  if (a > 1 || (a === 1 && b >= 5)) window.postMessage({ mdWafidWarm: { url: WAFID_URL } }, location.origin);
+}
 
 /**
  * Asks the extension to save the candidate on Wafid in a minimized window. Resolves with

@@ -73,6 +73,9 @@ export function AuthProvider({ children }) {
   );
 
   const logout = useCallback(() => {
+    // Recorded in the Activity Log; the token is thrown away here whatever the answer
+    const token = tokenStore.get(); // sent with the request itself: it is cleared on the next line
+    if (token) api.post('/auth/logout', null, { headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
     tokenStore.clear();
     setUser(null);
   }, [setUser]);
