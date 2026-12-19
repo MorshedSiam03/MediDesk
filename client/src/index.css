@@ -414,3 +414,16 @@ details > summary { transition: color var(--dur) var(--ease-out); }
     display: none;
   }
 }
+
+/* Dashboard chart series (validated categorical slots 1-3: blue, orange, aqua), stepped for each theme.
+   In the dashboard's order: Wafid bookings first, then MiGRAMS forms, then Malaysia reports. */
+:root {
+  --viz-bookings: #257de0;
+  --viz-forms: #f47230;
+  --viz-reports: #00b894;
+}
+[data-theme='medidesk-dark'] {
+  --viz-bookings: #338ced;
+  --viz-forms: #e76624;
+  --viz-reports: #00a888;
+}

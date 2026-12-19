@@ -11,9 +11,12 @@ export const hasCredit = (user) => isAdmin(user) || (user?.credits || 0) > 0;
 export const can = (user, module) => isAdmin(user) || !Array.isArray(user?.modules) || user.modules.includes(module);
 // Where each part lives, in menu order (the first one a user has is their start page if they have no MiGRAMS)
 export const MODULE_HOME = [
+  ['wafid', '/wafid'],
   ['migrams', '/migrams'],
   ['reports', '/reports'],
-  ['wafid', '/wafid'],
 ];
 
-export const ROLE_LABEL = { admin: 'Admin', staff: 'User' };
+// What a user with no coins left is told (in Bengali, everywhere it shows)
+export const NO_COINS = 'কয়েন শেষ — কয়েনের জন্য অ্যাডমিনের সাথে যোগাযোগ করুন';
+
+export const ROLE_LABEL = { admin: 'Admin', staff: 'Elite Member' }; // staff are shown as "Elite Member"

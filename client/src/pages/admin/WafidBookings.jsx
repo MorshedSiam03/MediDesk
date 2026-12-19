@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, m as motion } from 'framer-motion';
 import { DURATION, EASE } from '../../lib/motion';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { FaMagnifyingGlass, FaCopy, FaCheck, FaArrowUpRightFromSquare, FaPlus, FaLink, FaHourglassHalf, FaLinkSlash } from 'react-icons/fa6';
 import api, { errMsg } from '../../lib/api';
@@ -157,8 +157,16 @@ const when = (b) => b.linkedAt || b.updatedAt;
 export default function WafidBookings() {
   const { user } = useAuth();
   const admin = user?.role === 'admin';
-  const [q, setQ] = useState('');
-  const [search, setSearch] = useState('');
+  // ?q= opens the list already searched (from the top bar's search and the dashboard)
+  const [sp] = useSearchParams();
+  const urlQ = sp.get('q') || '';
+  const [q, setQ] = useState(urlQ);
+  const [search, setSearch] = useState(urlQ);
+  useEffect(() => {
+    if (!urlQ) return;
+    setQ(urlQ);
+    setSearch(urlQ);
+  }, [urlQ]);
   const [who, setWho] = useState('');
   const [page, setPage] = useState(1);
   const [data, setData] = useState(null);

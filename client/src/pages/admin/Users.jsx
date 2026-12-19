@@ -71,7 +71,7 @@ function RoleBadges({ u }) {
     <span className="inline-flex flex-wrap gap-1.5">
       <Badge variant="outline" className={ROLE_TONE[u.role] || ROLE_TONE.staff}>
         {u.role === 'admin' ? <ShieldCheck /> : <UserRound />}
-        {u.role === 'admin' ? ROLE_LABEL.admin : 'Staff'}
+        {u.role === 'admin' ? ROLE_LABEL.admin : ROLE_LABEL.staff}
       </Badge>
       {!u.active && (
         <Badge variant="outline" className={ROLE_TONE.blocked}>
@@ -153,7 +153,7 @@ function ActiveSwitch({ u, busy, onChange }) {
 const FILTERS = [
   ['all', 'All', () => true],
   ['admin', 'Admin', (u) => u.role === 'admin'],
-  ['staff', 'Staff', (u) => u.role !== 'admin'],
+  ['staff', 'Elite Members', (u) => u.role !== 'admin'],
   ['blocked', 'Blocked', (u) => !u.active],
 ];
 
@@ -680,7 +680,7 @@ export default function Users() {
             </Field>
             <Field label="Role">
               <select className="select w-full" value={f.role} onChange={setF('role')}>
-                <option value="staff">User — makes forms and reports, sees only their own (1 coin for each new one)</option>
+                <option value="staff">Elite Member — books on Wafid, makes forms and reports, sees only their own (1 coin for each new one)</option>
                 <option value="admin">Admin — everything: all forms and reports, users, deleting, activity log</option>
               </select>
             </Field>

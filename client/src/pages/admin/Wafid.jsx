@@ -27,7 +27,7 @@ import { AnimatePresence, m as motion, useAnimationControls, useReducedMotion } 
 import { DURATION, EASE, modalMorph } from '../../lib/motion';
 import api, { errMsg } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
-import { hasCredit, isAdmin } from '../../lib/roles';
+import { hasCredit, isAdmin, NO_COINS } from '../../lib/roles';
 import { AnimatedModal } from '../../components/admin/ui';
 import { Cap } from '../../components/admin/FormBits';
 import SegmentedToggle from '../../components/admin/SegmentedToggle';
@@ -1168,7 +1168,7 @@ export default function Wafid() {
                       {!freeUse && (
                         <span className={creditOk ? 'text-base-content/60' : 'font-semibold text-error'}>
                           {' · '}
-                          {creditOk ? `1 coin each · you have ${user?.credits || 0}` : 'No credit left — ask an admin'}
+                          {creditOk ? `1 coin each · you have ${user?.credits || 0}` : NO_COINS}
                         </span>
                       )}
                     </>
@@ -1177,7 +1177,7 @@ export default function Wafid() {
                   </AnimatePresence>
                 </p>
                 <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-                  <button type="button" className="btn btn-outline btn-primary btn-sm w-full sm:w-auto" onClick={() => openWafid(false)} disabled={busy || saving || !creditOk} title={creditOk ? `Fill the form on Wafid; you press Save and continue${freeUse ? '' : ' (1 coin)'}` : 'No coins left — ask an admin for coins'}>
+                  <button type="button" className="btn btn-outline btn-primary btn-sm w-full sm:w-auto" onClick={() => openWafid(false)} disabled={busy || saving || !creditOk} title={creditOk ? `Fill the form on Wafid; you press Save and continue${freeUse ? '' : ' (1 coin)'}` : NO_COINS}>
                     <FaArrowUpRightFromSquare /> Fill on Wafid
                   </button>
                   {canLink && linkLeft > 0 && !busy && !saving ? (
@@ -1219,7 +1219,7 @@ export default function Wafid() {
                       onClick={() => openWafid(true)}
                       title={
                         !creditOk
-                          ? 'No coins left — ask an admin for coins'
+                          ? NO_COINS
                           : canLink
                             ? `Fill and save on Wafid in the background, and show the payment link here${freeUse ? '' : ' (1 coin; given back if no link comes)'}`
                             : 'Fill in every field first (100%)'

@@ -39,12 +39,10 @@ function NeedModule({ k, children }) {
   return can(user, k) ? children : <Navigate to="/" replace />;
 }
 
-/** The dashboard is about MiGRAMS forms: without them, start at the first part this user has */
+/** The dashboard: for anyone who has at least one part of MediDesk */
 function Home() {
   const { user } = useAuth();
-  if (can(user, 'migrams')) return <Dashboard />;
-  const first = MODULE_HOME.find(([k]) => can(user, k));
-  if (first) return <Navigate to={first[1]} replace />;
+  if (MODULE_HOME.some(([k]) => can(user, k))) return <Dashboard />;
   return (
     <div className="mx-auto mt-16 max-w-md rounded-3xl border border-base-300 bg-base-100 p-8 text-center shadow-sm">
       <h1 className="font-display text-xl font-bold">Nothing to use yet</h1>
