@@ -782,7 +782,7 @@ export default function ReportForm() {
         }}
       >
         <div className={`grid items-start gap-5 ${live ? 'lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] xl:grid-cols-1' : 'lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,460px)_minmax(0,1fr)]'}`}>
-          <div className={`grid gap-5 lg:sticky lg:top-4 ${live ? 'xl:static' : ''}`}>
+          <div className={`grid gap-5 lg:sticky lg:top-20 ${live ? 'xl:static' : ''}`}>
             <MigramsPicker onPick={pickMigrams} onFile={onMigramsPdf} picked={r.migramsForm} />
             <PassportScanBox key={scanKey} onFilled={onScanned} sub="Or scan a passport to fill the worker details" />
             <PhotoBox value={r.photo} onChange={set('photo')} />

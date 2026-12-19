@@ -808,7 +808,7 @@ export default function Wafid() {
       tab.opener = null;
       tab.location.href = wafidLink(c, settings, false);
     } else window.open(wafidLink(c, settings, false), '_blank', 'noopener');
-    toast.success(freeUse ? 'Wafid opened — the form fills itself (else click the bookmark there)' : 'Wafid opened (1 credit used) — the form fills itself');
+    toast.success(freeUse ? 'Wafid opened — the form fills itself (else click the bookmark there)' : 'Wafid opened (1 coin used) — the form fills itself');
     setBusy(true);
     try {
       await saveHere(c);
@@ -865,7 +865,7 @@ export default function Wafid() {
       }).catch(() => {});
     } catch (err) {
       setSaveError(errMsg(err));
-      if (await giveBack()) toast('Credit given back', { icon: '↩️' });
+      if (await giveBack()) toast('Coin given back', { icon: '↩️' });
     } finally {
       setSaving(false);
     }
@@ -1126,7 +1126,7 @@ export default function Wafid() {
 
         <motion.div animate={formFade} className={`grid gap-5 p-5 ${withImage ? 'lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]' : ''}`}>
           {withImage && (
-            <div className="lg:sticky lg:top-4 lg:self-start">
+            <div className="lg:sticky lg:top-20 lg:self-start">
               <ImageViewer urls={scan.previews} busy={st.status === 'scanning'} scanLabel="AI reading passport..." scanSweep onRescan={scan.rescan} boxClass="h-[26rem] lg:h-[calc(100vh-13rem)]" />
             </div>
           )}
@@ -1168,7 +1168,7 @@ export default function Wafid() {
                       {!freeUse && (
                         <span className={creditOk ? 'text-base-content/60' : 'font-semibold text-error'}>
                           {' · '}
-                          {creditOk ? `1 credit each · you have ${user?.credits || 0}` : 'No credit left — ask an admin'}
+                          {creditOk ? `1 coin each · you have ${user?.credits || 0}` : 'No credit left — ask an admin'}
                         </span>
                       )}
                     </>
@@ -1177,7 +1177,7 @@ export default function Wafid() {
                   </AnimatePresence>
                 </p>
                 <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-                  <button type="button" className="btn btn-outline btn-primary btn-sm w-full sm:w-auto" onClick={() => openWafid(false)} disabled={busy || saving || !creditOk} title={creditOk ? `Fill the form on Wafid; you press Save and continue${freeUse ? '' : ' (1 credit)'}` : 'No credit left — ask an admin for credits'}>
+                  <button type="button" className="btn btn-outline btn-primary btn-sm w-full sm:w-auto" onClick={() => openWafid(false)} disabled={busy || saving || !creditOk} title={creditOk ? `Fill the form on Wafid; you press Save and continue${freeUse ? '' : ' (1 coin)'}` : 'No coins left — ask an admin for coins'}>
                     <FaArrowUpRightFromSquare /> Fill on Wafid
                   </button>
                   {canLink && linkLeft > 0 && !busy && !saving ? (
@@ -1219,9 +1219,9 @@ export default function Wafid() {
                       onClick={() => openWafid(true)}
                       title={
                         !creditOk
-                          ? 'No credit left — ask an admin for credits'
+                          ? 'No coins left — ask an admin for coins'
                           : canLink
-                            ? `Fill and save on Wafid in the background, and show the payment link here${freeUse ? '' : ' (1 credit; given back if no link comes)'}`
+                            ? `Fill and save on Wafid in the background, and show the payment link here${freeUse ? '' : ' (1 coin; given back if no link comes)'}`
                             : 'Fill in every field first (100%)'
                       }
                     />

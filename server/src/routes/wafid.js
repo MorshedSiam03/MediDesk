@@ -77,7 +77,7 @@ router.post(
     if (kind === 'link' && credit.credits !== null) {
       await WafidCandidate.updateOne({ createdBy: req.user._id, passportNumber }, { $set: { linkCharge: new Date() } }, { upsert: true });
     }
-    logActivity(req, kind === 'link' ? 'wafid.link' : 'wafid.fill', { type: 'wafid', label: passportNumber }, credit.credits === null ? 'Admin: free' : `1 credit · Balance: ${credit.credits}`);
+    logActivity(req, kind === 'link' ? 'wafid.link' : 'wafid.fill', { type: 'wafid', label: passportNumber }, credit.credits === null ? 'Admin: free' : `1 coin · Balance: ${credit.credits}`);
     res.json({ credits: credit.credits });
   })
 );
@@ -93,7 +93,7 @@ router.post(
     );
     if (!c) return res.json({ refunded: false, credits: null });
     const user = await User.findByIdAndUpdate(req.user._id, { $inc: { credits: 1 } }, { new: true });
-    logActivity(req, 'wafid.refund', { type: 'wafid', label: passportNumber }, `No link came: 1 credit back · Balance: ${user.credits}`);
+    logActivity(req, 'wafid.refund', { type: 'wafid', label: passportNumber }, `No link came: 1 coin back · Balance: ${user.credits}`);
     res.json({ refunded: true, credits: user.credits });
   })
 );

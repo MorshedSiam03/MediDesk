@@ -3,7 +3,10 @@ import rateLimit from 'express-rate-limit';
 import bcrypt from 'bcryptjs';
 import User from '../models/User.js';
 import ActivityLog from '../models/ActivityLog.js';
-import { protect, signToken } from '../middleware/auth.js';
+import mongoose from 'mongoose';
+import Session from '../models/Session.js';
+import { protect, startSession, renewSession } from '../middleware/auth.js';
+import { describeDevice } from '../utils/device.js';
 import { asyncHandler, HttpError } from '../utils/helpers.js';
 import { checkPassword } from '../utils/password.js';
 import { logActivity } from '../utils/activity.js';
@@ -40,7 +43,7 @@ const accountLimiter = rateLimit({
 // (otherwise the time taken would show which emails have an account)
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password-' + Math.random(), 12);
 
-export const publicUser = (u) => ({ id: u._id, name: u.name, email: u.email, role: u.role, credits: u.credits || 0, agency: u.agency || {}, reportAgency: u.reportAgency || {}, wafid: u.wafid || {}, modules: userModules(u) });
+export const publicUser = (u) => ({ id: u._id, name: u.name, email: u.email, role: u.role, credits: u.credits || 0, avatar: u.avatar || '', agency: u.agency || {}, reportAgency: u.reportAgency || {}, wafid: u.wafid || {}, modules: userModules(u) });
 
 router.post(
   '/login',
@@ -60,17 +63,51 @@ router.post(
     // A login from an IP this account has not used in 60 days is marked, so an admin can spot it
     const seen = await ActivityLog.exists({ user: user._id, action: 'auth.login', ip: req.ip, createdAt: { $gte: new Date(Date.now() - 60 * 864e5) } });
     logActivity({ user, ip: req.ip }, 'auth.login', { type: 'auth', id: user._id, label: user.email }, seen ? '' : `New IP: ${req.ip}`);
-    res.json({ token: signToken(user), user: publicUser(user) });
+    res.json({ token: await startSession(req, user), user: publicUser(user) });
   })
 );
 
 router.get('/me', protect, (req, res) => res.json({ user: publicUser(req.user) }));
 
 // Log out (this device throws its token away; this only records it)
-router.post('/logout', protect, (req, res) => {
-  logActivity(req, 'auth.logout', { type: 'auth', id: req.user._id, label: req.user.email });
-  res.json({ ok: true });
-});
+router.post(
+  '/logout',
+  protect,
+  asyncHandler(async (req, res) => {
+    if (req.sessionId) await Session.deleteOne({ _id: req.sessionId });
+    logActivity(req, 'auth.logout', { type: 'auth', id: req.user._id, label: req.user.email });
+    res.json({ ok: true });
+  })
+);
+
+// The devices this account is logged in on (My profile). This one comes first.
+router.get(
+  '/sessions',
+  protect,
+  asyncHandler(async (req, res) => {
+    const rows = await Session.find({ user: req.user._id, expiresAt: { $gt: new Date() } }).sort({ lastSeen: -1 }).lean();
+    const sessions = rows
+      .map((s) => ({ id: s._id, ...describeDevice(s.userAgent), ip: s.ip, since: s.createdAt, lastSeen: s.lastSeen, current: String(s._id) === String(req.sessionId) }))
+      .sort((a, b) => b.current - a.current);
+    // A login from before devices were listed has no record: it is still logged in, just not listed
+    res.json({ sessions, unlisted: !req.sessionId });
+  })
+);
+
+// Log out one other device
+router.delete(
+  '/sessions/:id',
+  protect,
+  asyncHandler(async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) throw new HttpError(400, 'Invalid device');
+    if (String(req.params.id) === String(req.sessionId)) throw new HttpError(400, 'Use Log out for this device');
+    const s = await Session.findOneAndDelete({ _id: req.params.id, user: req.user._id });
+    if (!s) throw new HttpError(404, 'That device is already logged out');
+    const d = describeDevice(s.userAgent);
+    logActivity(req, 'auth.logout_device', { type: 'auth', id: req.user._id, label: req.user.email }, `${d.browser} · ${d.os} · ${s.ip}`);
+    res.json({ ok: true });
+  })
+);
 
 // Log out on all devices: every token made before now stops working. This device gets a new one.
 router.post(
@@ -78,8 +115,9 @@ router.post(
   protect,
   asyncHandler(async (req, res) => {
     const user = await User.findByIdAndUpdate(req.user._id, { $inc: { sessionVersion: 1 } }, { new: true });
+    await Session.deleteMany({ user: user._id, _id: { $ne: req.sessionId } });
     logActivity(req, 'auth.logout_all', { type: 'auth', id: user._id, label: user.email });
-    res.json({ token: signToken(user), user: publicUser(user) });
+    res.json({ token: await renewSession(req, user), user: publicUser(user) });
   })
 );
 
@@ -102,9 +140,36 @@ router.put(
       changed = true;
     }
     await user.save();
-    if (changed) logActivity(req, 'auth.password_change', { type: 'user', id: user._id, label: user.email });
+    if (changed) {
+      logActivity(req, 'auth.password_change', { type: 'user', id: user._id, label: user.email });
+      await Session.deleteMany({ user: user._id, _id: { $ne: req.sessionId } });
+    }
     // New token: the old ones stop working after a password change
-    res.json({ user: publicUser(user), token: changed ? signToken(user) : undefined });
+    res.json({ user: publicUser(user), token: changed ? await renewSession(req, user) : undefined });
+  })
+);
+
+// My profile picture: a small square image, made small in the browser first (data: URL, at most ~60 KB)
+const AVATAR = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/;
+router.put(
+  '/me/avatar',
+  protect,
+  asyncHandler(async (req, res) => {
+    const avatar = String(req.body.avatar || '');
+    if (avatar.length > 80000) throw new HttpError(400, 'The picture is too big');
+    if (!AVATAR.test(avatar)) throw new HttpError(400, 'Choose a JPG, PNG or WebP picture');
+    const user = await User.findByIdAndUpdate(req.user._id, { $set: { avatar } }, { new: true });
+    logActivity(req, 'auth.avatar', { type: 'user', id: user._id, label: user.email }, 'New picture');
+    res.json({ user: publicUser(user) });
+  })
+);
+router.delete(
+  '/me/avatar',
+  protect,
+  asyncHandler(async (req, res) => {
+    const user = await User.findByIdAndUpdate(req.user._id, { $set: { avatar: '' } }, { new: true });
+    logActivity(req, 'auth.avatar', { type: 'user', id: user._id, label: user.email }, 'Picture removed');
+    res.json({ user: publicUser(user) });
   })
 );
 

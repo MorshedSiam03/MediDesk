@@ -11,6 +11,8 @@ const userSchema = new mongoose.Schema(
     // admin = everything (users, delete forms, activity log); staff = make and edit forms
     role: { type: String, enum: ROLES, default: 'staff' },
     active: { type: Boolean, default: true },
+    // Profile picture: a small data: URL (routes/auth.js PUT /me/avatar)
+    avatar: { type: String, default: '', maxlength: 80000 },
     // Staff spend 1 credit to make a new MiGRAMS form or Malaysia report; an admin gives them. Admins need none.
     credits: { type: Number, default: 0, min: 0 },
     // The user's own recruiting agency, filled into each new form (they can change it there; what they

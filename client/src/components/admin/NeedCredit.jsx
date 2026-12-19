@@ -37,9 +37,9 @@ export default function NeedCredit({ what, back, children }) {
         <span className="mx-auto grid size-16 place-items-center rounded-2xl bg-warning/15 text-2xl text-warning">
           <FaCoins />
         </span>
-        <h1 className="mt-4 font-display text-2xl font-bold">No credit left</h1>
+        <h1 className="mt-4 font-display text-2xl font-bold">No coins left</h1>
         <p className="mt-2 text-base-content/70">
-          Each new {what} uses 1 credit, and you have 0. Ask an admin to give you credits, then try again.
+          Each new {what} uses 1 coin, and you have 0. Ask an admin to give you coins, then try again.
         </p>
         <p className="mt-1 text-sm text-base-content/55">You can still open and edit the ones already saved.</p>
         <Link to={back} className="btn btn-primary mt-6">

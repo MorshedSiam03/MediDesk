@@ -29,7 +29,7 @@ import { ListSkeleton, LoadError } from '../../components/Skeleton';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -85,6 +85,7 @@ function RoleBadges({ u }) {
 function UserAvatar({ u, className = '' }) {
   return (
     <Avatar className={`rounded-xl ${className}`}>
+      {u.avatar && <AvatarImage src={u.avatar} alt="" className="object-cover" />}
       <AvatarFallback className={`rounded-xl font-semibold ${AVATAR_TONE[u.role] || AVATAR_TONE.staff}`}>{initials(u.name)}</AvatarFallback>
     </Avatar>
   );
@@ -231,13 +232,13 @@ export default function Users() {
   const giveCredits = async (e) => {
     e.preventDefault();
     const n = creditAmount(credit);
-    if (!Number.isInteger(n) || n <= 0) return toast.error('Enter a whole number of credits');
+    if (!Number.isInteger(n) || n <= 0) return toast.error('Enter a whole number of coins');
     if (credit.mode === 'remove' && n > credit.user.credits) return toast.error(`${credit.user.name} has only ${credit.user.credits}`);
     const amount = credit.mode === 'add' ? n : -n;
     setBusy(true);
     try {
       const { data } = await api.post(`/users/${credit.user._id}/credits`, { amount });
-      toast.success(`${data.user.name} now has ${data.user.credits} credit${data.user.credits === 1 ? '' : 's'}`);
+      toast.success(`${data.user.name} now has ${data.user.credits} coin${data.user.credits === 1 ? '' : 's'}`);
       setCredit(null);
       load();
     } catch (err) {
@@ -304,7 +305,7 @@ export default function Users() {
         </DropdownMenuItem>
         {u.role !== 'admin' && (
           <DropdownMenuItem onSelect={() => openCredits(u)}>
-            <Coins /> Credits
+            <Coins /> Coins
           </DropdownMenuItem>
         )}
         <DropdownMenuItem onSelect={() => openEdit(u)}>
@@ -432,7 +433,7 @@ export default function Users() {
                   </div>
                   <div className="mt-auto flex items-center justify-between gap-2 border-t pt-3 text-sm">
                     <span className="text-muted-foreground">
-                      Credits <CreditsText u={u} />
+                      Coins <CreditsText u={u} />
                     </span>
                     {!isMe(u) && (
                       <label className="flex items-center gap-2 text-xs text-muted-foreground" onClick={(e) => e.stopPropagation()}>
@@ -456,7 +457,7 @@ export default function Users() {
                 <TableHead>
                   {monthName} <span className="font-normal text-muted-foreground">(forms · reports · bookings)</span>
                 </TableHead>
-                <TableHead>Credits</TableHead>
+                <TableHead>Coins</TableHead>
                 <TableHead>Account</TableHead>
                 <TableHead className="w-12 pr-4" />
               </TableRow>
@@ -530,7 +531,7 @@ export default function Users() {
                 <section className="grid gap-2 text-sm">
                   <div className="flex items-center justify-between">
                     <span className="flex items-center gap-2 text-muted-foreground">
-                      <Coins className="size-4" /> Credits
+                      <Coins className="size-4" /> Coins
                     </span>
                     <span className="flex items-center gap-2">
                       <CreditsText u={detail} />
@@ -598,16 +599,16 @@ export default function Users() {
         </SheetContent>
       </Sheet>
 
-      <AnimatedModal open={Boolean(credit)} onClose={() => setCredit(null)} title={credit ? `Credits — ${credit.user.name}` : 'Credits'}>
+      <AnimatedModal open={Boolean(credit)} onClose={() => setCredit(null)} title={credit ? `Coins — ${credit.user.name}` : 'Coins'}>
         {credit && (
           <form onSubmit={giveCredits} className="grid gap-4">
             <p className="text-sm text-base-content/70">
-              Now: <b>{credit.user.credits}</b> credit{credit.user.credits === 1 ? '' : 's'}. Each new MiGRAMS form or medical report uses 1 credit; editing a saved one is free.
+              Now: <b>{credit.user.credits}</b> coin{credit.user.credits === 1 ? '' : 's'}. Each new MiGRAMS form or medical report uses 1 coin; editing a saved one is free.
             </p>
             <div className="join w-full">
               {[
-                ['add', 'Add credits', Plus],
-                ['remove', 'Remove credits', Minus],
+                ['add', 'Add coins', Plus],
+                ['remove', 'Remove coins', Minus],
               ].map(([mode, label, Icon]) => (
                 <button
                   key={mode}
@@ -619,7 +620,7 @@ export default function Users() {
                 </button>
               ))}
             </div>
-            <Field label={credit.mode === 'add' ? 'How many credits to add' : 'How many credits to remove'}>
+            <Field label={credit.mode === 'add' ? 'How many coins to add' : 'How many coins to remove'}>
               <input
                 className="input w-full"
                 type="number"
@@ -647,7 +648,7 @@ export default function Users() {
               )}
             </div>
             {credit.mode === 'remove' && !credit.user.credits ? (
-              <p className="text-sm text-warning">{credit.user.name} has no credits to remove.</p>
+              <p className="text-sm text-warning">{credit.user.name} has no coins to remove.</p>
             ) : (
               creditOk(credit) && (
                 <p className="text-sm">
@@ -679,7 +680,7 @@ export default function Users() {
             </Field>
             <Field label="Role">
               <select className="select w-full" value={f.role} onChange={setF('role')}>
-                <option value="staff">User — makes forms and reports, sees only their own (1 credit for each new one)</option>
+                <option value="staff">User — makes forms and reports, sees only their own (1 coin for each new one)</option>
                 <option value="admin">Admin — everything: all forms and reports, users, deleting, activity log</option>
               </select>
             </Field>

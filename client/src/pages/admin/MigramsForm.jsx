@@ -340,7 +340,7 @@ export default function MigramsForm() {
         }}
       >
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,500px)_minmax(0,1fr)]">
-          <div className="lg:sticky lg:top-4">
+          <div className="lg:sticky lg:top-20">
             <PassportScanBox key={scanKey} onFilled={onFilled} />
           </div>
 

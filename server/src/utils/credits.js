@@ -10,7 +10,7 @@ import { HttpError } from './helpers.js';
 export async function spendCredit(req) {
   if (req.user.role === 'admin') return { refund: async () => {}, credits: null };
   const user = await User.findOneAndUpdate({ _id: req.user._id, credits: { $gte: 1 } }, { $inc: { credits: -1 } }, { new: true });
-  if (!user) throw new HttpError(402, 'You have no credit left. Ask an admin for credits.');
+  if (!user) throw new HttpError(402, 'You have no coins left. Ask an admin for coins.');
   return {
     credits: user.credits,
     refund: async () => {
