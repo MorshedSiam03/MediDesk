@@ -57,7 +57,11 @@ function LinkTime({ left, status, checking }) {
 }
 
 /** A link's state as the list shows it: what Wafid said, else its medical center once past its time (Complete) */
-const stateOf = (b, left) => b.linkStatus || (left <= 0 && b.linkCenter ? 'complete' : '');
+// An "expired" saved before it was read after the 10 minutes (no linkCheckedAt) is not trusted: it is read again
+const stateOf = (b, left) => {
+  const said = b.linkStatus === 'expired' && !b.linkCheckedAt ? '' : b.linkStatus;
+  return said || (left <= 0 && b.linkCenter ? 'complete' : '');
+};
 
 function StateBadge({ state, left }) {
   return (
@@ -282,36 +286,37 @@ export default function WafidBookings() {
     };
   }, [search, who, page, tick]);
 
-  // The extension (1.6+) opens a pay link in a minimized window and reads it (nothing is pressed or sent):
-  //  - an open link without its medical center yet: read the center (it stays Active while its time runs)
-  //  - a link past its 10 minutes not checked yet: Wafid shows its slip / medical center → Complete,
-  //    or "This payment session has expired" → Expired. Saved on the server, so it is opened only once.
-  // One at a time, open links first; each link once in each phase while this page is open.
+  // The extension (1.6+) opens a pay link in a minimized window and reads it (nothing is pressed or sent),
+  // once its 10 minutes are over: Wafid shows its slip / medical center → Complete, or "This payment session
+  // has expired" → Expired. Saved on the server, so it is opened only once. One at a time, each link once
+  // while this page is open. (A past link with a center shows Complete meanwhile.)
   const tried = useRef(new Set());
   const [reading, setReading] = useState('');
-  const phase = (b) => `${b.payLink}|${leftOf(b, now) > 0 ? 'open' : 'past'}`;
-  // (a past link with a center shows Complete meanwhile; Wafid saying "expired" turns it to Expired)
-  const toCheck = (b) => !!b.payLink && !b.linkStatus && (leftOf(b, now) > 0 ? !b.linkCenter : true);
+  const phase = (b) => b.payLink;
+  // Only once its 10 minutes are over (an open link is left alone: the person may be paying on it). An
+  // "expired" saved without the time it was read came from before this rule: read again once.
+  const toCheck = (b) => !!b.payLink && leftOf(b, now) <= 0 && (!b.linkStatus || (b.linkStatus === 'expired' && !b.linkCheckedAt));
   const checking = (b) => canReadCenter() && (reading === b._id || (toCheck(b) && !tried.current.has(phase(b))));
   useEffect(() => {
     if (!data?.items?.length || reading || !canReadCenter()) return;
     const want = (b) => toCheck(b) && !tried.current.has(phase(b));
-    const next = data.items.find((b) => want(b) && leftOf(b, now) > 0) || data.items.find(want);
+    const next = data.items.find(want);
     if (!next) return;
-    const past = leftOf(next, now) <= 0;
     tried.current.add(phase(next));
     setReading(next._id);
     const job = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
     readCenterInBackground(next.payLink, job)
       .then(async (r) => {
         const center = r.ok ? r.center || '' : '';
-        // Its slip, or its center once past its time → Complete; Wafid's "payment session has expired" → Expired
-        const status = center && (r.paid || past) ? 'complete' : !r.ok && /has expired/i.test(r.msg || '') ? 'expired' : '';
+        // Its slip or medical center → Complete; Wafid's "payment session has expired" → Expired
+        const status = center ? 'complete' : !r.ok && /has expired/i.test(r.msg || '') ? 'expired' : '';
         if (!center && !status) return;
-        await api
+        const saved = await api
           .put(`/wafid/bookings/${encodeURIComponent(next.passportNumber)}/center`, { link: next.payLink, center, status })
-          .catch(() => {});
-        setData((d) => d && { ...d, items: d.items.map((x) => (x._id === next._id ? { ...x, linkCenter: center || x.linkCenter, linkStatus: status || x.linkStatus } : x)) });
+          .then(() => true, () => false);
+        if (!saved) return;
+        const at = new Date().toISOString();
+        setData((d) => d && { ...d, items: d.items.map((x) => (x._id === next._id ? { ...x, linkCenter: center || x.linkCenter, linkStatus: status || x.linkStatus, linkCheckedAt: status ? at : x.linkCheckedAt } : x)) });
       })
       .finally(() => setReading(''));
   }, [data, now, reading]);

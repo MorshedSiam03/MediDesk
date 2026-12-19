@@ -87,7 +87,7 @@ var ctr=function(){var re=/^(assigned |your )?medical cent(er|re)( name)?[ :]*$/
  return got.replace(/ +/g,' ').trim().slice(0,200);};
 var PAYPAGE=new RegExp('/appointment/[^/]+/pay/?$');
 /* A paid booking's link opens its slip instead; an unpaid one past its time says the session has expired */
-var APPT=new RegExp('/appointment/[^/]+/'),gone=function(){return /payment session has expired/i.test(document.body?document.body.textContent:'');};
+var APPT=new RegExp('/appointment/[^/]+/'),gone=function(){return /payment session has expired/i.test(document.body?document.body.innerText||'':'');};/* only what shows: an open pay page keeps that message hidden for when its time runs out */
 var again=null;
 if(sent&&location.hash.indexOf(H)!==0){sessionStorage.removeItem(S);
  if(PAYPAGE.test(location.pathname)){await until(function(){return !!ctr();},6000);var cn=ctr();note(sent.name+' is saved on Wafid'+(cn?' ('+cn+')':'')+'. Payment link:',0,location.href);rep(sent.job,1,'',location.href,cn);}

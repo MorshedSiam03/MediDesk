@@ -35,6 +35,8 @@ const wafidCandidateSchema = new mongoose.Schema(
     linkCenter: { type: String, trim: true, maxlength: 200, default: '' },
     // What Wafid showed when the link was opened after its time: its slip or medical center (complete) or "This payment session has expired"
     linkStatus: { type: String, enum: ['', 'complete', 'expired'], default: '' },
+    // When that was read (an "expired" without it was saved before the 10 minutes check: read again)
+    linkCheckedAt: { type: Date, default: null },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   },
   { timestamps: true }

@@ -15,6 +15,9 @@ router.use(protect, needModule('wafid'));
 
 const FIELDS = ['firstName', 'lastName', 'dateOfBirth', 'gender', 'maritalStatus', 'passportIssueDate', 'passportIssuePlace', 'passportExpiryDate', 'nationalId', 'profession', 'visaType', 'payLink'];
 const cleanPassport = (v) => String(v || '').replace(/\s/g, '').toUpperCase().slice(0, 20);
+// Wafid's pay link is open this long; not paid by then, it expires
+const LINK_LIFE_MS = 10 * 60 * 1000;
+
 // A medical center's name as read from Wafid's page: one line, no markup, at most 200 letters
 const cleanCenter = (v) => String(v ?? '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 200);
 
@@ -115,7 +118,7 @@ router.get(
       filter.$or = [{ firstName: re }, { lastName: re }, { passportNumber: re }];
     }
     const [items, total, users] = await Promise.all([
-      WafidCandidate.find(filter, 'passportNumber firstName lastName gender visaType payLink linkedAt linkCountry linkCity linkTravel linkCenter linkStatus createdAt updatedAt createdBy')
+      WafidCandidate.find(filter, 'passportNumber firstName lastName gender visaType payLink linkedAt linkCountry linkCity linkTravel linkCenter linkStatus linkCheckedAt createdAt updatedAt createdBy')
         .sort({ linkedAt: -1, updatedAt: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
@@ -153,7 +156,7 @@ router.put(
       set.linkCharge = null; // the credit "Create Pay Link" took is used
       // The medical center on the new link's pay page (else read later from the link)
       set.linkCenter = cleanCenter(req.body.linkCenter);
-      if (before?.payLink !== set.payLink) set.linkStatus = '';
+      if (before?.payLink !== set.payLink) Object.assign(set, { linkStatus: '', linkCheckedAt: null });
       // Where the booking is for (the user's Settings when the link was made)
       const where = req.body.linkedFor || {};
       set.linkCountry = /^[A-Z]{2,3}$/.test(where.country) ? where.country : '';
@@ -181,8 +184,14 @@ router.put(
     const status = ['complete', 'expired'].includes(req.body.status) ? req.body.status : '';
     if (!center && !status) throw new HttpError(400, 'No medical center was read');
     const filter = { ...ownFilter(req), passportNumber, payLink: link };
-    if (!link || !(await WafidCandidate.exists(filter))) throw new HttpError(404, 'That pay link is not in the list');
-    await WafidCandidate.updateOne(filter, { $set: { ...(center ? { linkCenter: center } : {}), ...(status ? { linkStatus: status } : {}) } });
+    const row = link ? await WafidCandidate.findOne(filter, 'linkedAt').lean() : null;
+    if (!row) throw new HttpError(404, 'That pay link is not in the list');
+    // A link is open for 10 minutes: "expired" before then is a misreading, not Wafid's answer
+    if (status === 'expired' && row.linkedAt && Date.now() - new Date(row.linkedAt).getTime() < LINK_LIFE_MS)
+      throw new HttpError(409, 'The pay link is still open');
+    await WafidCandidate.updateOne(filter, {
+      $set: { ...(center ? { linkCenter: center } : {}), ...(status ? { linkStatus: status, linkCheckedAt: new Date() } : {}) },
+    });
     res.json({ center, status });
   })
 );
