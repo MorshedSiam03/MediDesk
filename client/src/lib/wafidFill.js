@@ -71,9 +71,13 @@ var why=function(sent){var out=[],nav=performance.getEntriesByType&&performance.
  else if(empty.length)out.push('Wafid returned the form, but these fields came back empty: '+empty.map(lab).join(', ')+'.');
  else if(!out.length)out.push('Wafid returned the form with the details as sent and no message (HTTP '+(st||200)+').');
  return out;};
-/* The medical center Wafid gave the booking, as its pay page shows it: a "Medical center" label and the
-   text beside it (or "Medical center: name" in one line). Empty if the page has none */
+/* The medical center Wafid gave the booking, as its pay page (or, once paid, its slip) shows it: a "Medical
+   center" label and the text beside it (or "Medical center: name" in one line). Empty if the page has none */
 var ctr=function(){var re=/^(assigned |your )?medical cent(er|re)( name)?[ :]*$/i,got='',skip='header,nav,footer,#medidesk-note';
+ /* Wafid's slip (a paid booking): <td class=field_name>Medical Center Name<div class=field_value>name</div></td> */
+ [].forEach.call(document.querySelectorAll('.field_name'),function(f){if(got)return;var v=f.querySelector('.field_value');if(!v)return;
+  var own=[].map.call(f.childNodes,function(c){return c.nodeType===3?c.textContent:'';}).join(' ').replace(/ +/g,' ').trim();if(re.test(own)&&clean(v))got=clean(v);});
+ if(got)return got.slice(0,200);
  var els=document.querySelectorAll('th,td,dt,dd,label,span,strong,b,p,div,li,h3,h4,h5,h6');
  for(var i=0;i<els.length&&!got;i++){var e=els[i];if(e.closest(skip))continue;var t=clean(e);if(!t||t.length>40||!re.test(t))continue;
   var n=e.nextElementSibling;while(n&&!clean(n))n=n.nextElementSibling;
@@ -82,6 +86,8 @@ var ctr=function(){var re=/^(assigned |your )?medical cent(er|re)( name)?[ :]*$/
  if(!got)for(var j=0;j<els.length;j++){var f=els[j];if(f.children.length>3||f.closest(skip))continue;var m=/medical cent(?:er|re)[ ]*:[ ]*(.{3,150})/i.exec(clean(f));if(m){got=m[1];break;}}
  return got.replace(/ +/g,' ').trim().slice(0,200);};
 var PAYPAGE=new RegExp('/appointment/[^/]+/pay/?$');
+/* A paid booking's link opens its slip instead; an unpaid one past its time says the session has expired */
+var APPT=new RegExp('/appointment/[^/]+/'),gone=function(){return /payment session has expired/i.test(document.body?document.body.textContent:'');};
 var again=null;
 if(sent&&location.hash.indexOf(H)!==0){sessionStorage.removeItem(S);
  if(PAYPAGE.test(location.pathname)){await until(function(){return !!ctr();},6000);var cn=ctr();note(sent.name+' is saved on Wafid'+(cn?' ('+cn+')':'')+'. Payment link:',0,location.href);rep(sent.job,1,'',location.href,cn);}
@@ -96,7 +102,7 @@ if(location.hash.indexOf(H)===0){
  history.replaceState(null,'',location.pathname+location.search);
 }
 /* MediDesk only wants the medical center of a pay link still open: read it and stop */
-if(d&&d.read){if(PAYPAGE.test(location.pathname)){await until(function(){return document.readyState==='complete'&&!!ctr();},10000);var rc=ctr();rep(d.job,!!rc,rc?'':'No medical center on this page.',location.href,rc);}else rep(d.job,0,'This pay link did not open its pay page (it may have expired).');return;}
+if(d&&d.read){var lk=d.link||location.href;if(APPT.test(location.pathname)){await until(function(){return document.readyState==='complete'&&(!!ctr()||gone());},10000);var rc=ctr();rep(d.job,!!rc,rc?'':gone()?'The pay link has expired and was not paid: Wafid shows no medical center.':'No medical center on this page.',lk,rc);}else rep(d.job,0,'This pay link did not open its Wafid page.',lk);return;}
 if(!d&&AUTO)return;
 if(d&&d.tries)await w(1500*d.tries);
 await until(function(){return window.jQuery&&document.getElementById('id_passport');},10000);

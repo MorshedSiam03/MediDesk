@@ -179,6 +179,29 @@ function Center({ b, reading }) {
   return null;
 }
 
+// Pay links that expired unpaid (Wafid shows no center for them), kept on this computer so they are not opened again
+const NO_CENTER_KEY = 'medidesk_wafid_no_center';
+const noCenter = {
+  list: (() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(NO_CENTER_KEY) || '[]'));
+    } catch {
+      return new Set();
+    }
+  })(),
+  has(l) {
+    return this.list.has(l);
+  },
+  add(l) {
+    this.list.add(l);
+    try {
+      localStorage.setItem(NO_CENTER_KEY, JSON.stringify([...this.list].slice(-500)));
+    } catch {
+      /* ignore */
+    }
+  },
+};
+
 const nameOf = (b) => [b.firstName, b.lastName].filter((x) => x && x !== '.').join(' ') || '—';
 const when = (b) => b.linkedAt || b.updatedAt;
 
@@ -235,19 +258,24 @@ export default function WafidBookings() {
     };
   }, [search, who, page]);
 
-  // A pay link still open whose medical center is not known yet: the extension (1.6+) opens it in a minimized
-  // window and reads it (nothing is pressed). One at a time, each link once while this page is open.
+  // A booking whose medical center is not known yet: the extension (1.6+) opens its pay link in a minimized
+  // window and reads it (nothing is pressed). An open link shows the center; once paid, its slip does; an
+  // unpaid link past its time shows nothing, and is remembered so it is not opened again.
+  // One at a time, open links first, each link once while this page is open.
   const tried = useRef(new Set());
   const [reading, setReading] = useState('');
   useEffect(() => {
     if (!data?.items?.length || reading || !canReadCenter()) return;
-    const next = data.items.find((b) => !b.linkCenter && b.payLink && leftOf(b, now) > 0 && !tried.current.has(b.payLink));
+    const want = (b) => !b.linkCenter && b.payLink && !tried.current.has(b.payLink) && !noCenter.has(b.payLink);
+    const next = data.items.find((b) => want(b) && leftOf(b, now) > 0) || data.items.find(want);
     if (!next) return;
     tried.current.add(next.payLink);
     setReading(next._id);
     const job = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
     readCenterInBackground(next.payLink, job)
       .then(async (r) => {
+        // Past its time and not paid: Wafid will never show a center for it
+        if (!r.ok && /has expired and was not paid/i.test(r.msg || '')) noCenter.add(next.payLink);
         if (!r.ok || !r.center) return;
         await api.put(`/wafid/bookings/${encodeURIComponent(next.passportNumber)}/center`, { link: next.payLink, center: r.center }).catch(() => {});
         setData((d) => d && { ...d, items: d.items.map((x) => (x._id === next._id ? { ...x, linkCenter: r.center } : x)) });

@@ -181,11 +181,11 @@ export const canReadCenter = () => {
 };
 
 /**
- * Opens a pay link that is still open in a minimized window (through the extension) and reads the medical
- * center Wafid gave the booking. Nothing is pressed or sent. Resolves with { ok, center } or { ok: false, msg }.
+ * Opens a pay link in a minimized window (through the extension) and reads the medical
+ * center Wafid gave the booking (an open link shows it; a paid one, its slip). Nothing is pressed or sent. Resolves with { ok, center } or { ok: false, msg }.
  */
 export function readCenterInBackground(payLink, job) {
-  const url = String(payLink).split('#')[0] + HASH_TAG + toHash({ read: 1, job, src: window.location.origin });
+  const url = String(payLink).split('#')[0] + HASH_TAG + toHash({ read: 1, job, link: String(payLink).split('#')[0], src: window.location.origin });
   return saveOnWafidInBackground(url, job);
 }
 
