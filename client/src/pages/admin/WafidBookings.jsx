@@ -19,22 +19,28 @@ const mmss = (ms) => {
 };
 
 // Under this much time left the badge turns orange and pulses (a link lives 10 minutes, so: every live link)
-const WARN_AT = 10 * 60 * 1000;
+// Time left: green above 5 minutes, yellow at 5 minutes or less, red at 2 minutes or less
+const YELLOW_AT = 5 * 60 * 1000;
+const RED_AT = 2 * 60 * 1000;
+const TONE = {
+  success: { badge: 'badge-success', bar: 'bg-success' },
+  warning: { badge: 'badge-warning', bar: 'bg-warning' },
+  error: { badge: 'badge-error', bar: 'bg-error' },
+};
 
-/** The link's time left, counting down: orange and pulsing under WARN_AT, red in the last minute */
+/** The link's time left, counting down: green, then yellow (5 min) and red (2 min), pulsing once it is not green */
 function TimeLeft({ left }) {
   const pct = Math.max(0, Math.min(100, (left / LINK_LIFE) * 100));
-  const last = left < 60_000;
-  const warn = !last && left < WARN_AT;
-  const tone = last ? 'error' : warn ? 'warning' : 'success';
+  const tone = left <= RED_AT ? 'error' : left <= YELLOW_AT ? 'warning' : 'success';
+  const hurry = tone !== 'success';
   return (
     <span className="inline-flex flex-col gap-1" title="Pay within 10 minutes of making the link, or it expires">
-      <span className={`badge badge-soft badge-sm gap-1.5 font-mono font-bold tabular-nums badge-${tone} ${warn || last ? 'animate-pulse' : ''}`}>
+      <span className={`badge badge-soft badge-sm gap-1.5 font-mono font-bold tabular-nums ${TONE[tone].badge} ${hurry ? 'animate-pulse' : ''}`}>
         <FaHourglassHalf className="size-3" /> {mmss(left)}
       </span>
       <span className="h-1 w-16 overflow-hidden rounded-full bg-base-300">
         {/* shrinks with the time (scaleX: no layout work every second) */}
-        <span className={`block h-full origin-left rounded-full transition-transform duration-1000 ease-linear bg-${tone}`} style={{ transform: `scaleX(${pct / 100})` }} />
+        <span className={`block h-full origin-left rounded-full transition-transform duration-1000 ease-linear ${TONE[tone].bar}`} style={{ transform: `scaleX(${pct / 100})` }} />
       </span>
     </span>
   );
