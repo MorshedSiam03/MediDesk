@@ -540,12 +540,6 @@ function FillProgress({ pct }) {
   );
 }
 
-/** The "still needed" names, as plain text that does not move */
-function NeededList({ names }) {
-  // Plain text: the line stays still while fields are filled
-  return <span>{names.join(', ')}</span>;
-}
-
 /* ---------------- Page ---------------- */
 
 export default function Wafid() {
@@ -1110,12 +1104,7 @@ export default function Wafid() {
                 {SENSITIVE.some((k) => marks[k] === 'check')
                   ? ' · please verify the fields marked in red against the passport'
                   : problems.length
-                    ? (
-                        <>
-                          {' · still needed: '}
-                          <NeededList names={problems} />
-                        </>
-                      )
+                    ? null
                     : ' · all fields filled — please review them before creating the pay link'}
                   </motion.span>
                 </AnimatePresence>
@@ -1162,7 +1151,7 @@ export default function Wafid() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="line-clamp-3 min-w-0 flex-1 text-xs text-base-content/60 sm:line-clamp-none">
                   <FillProgress pct={problems.length ? filledPct : 100} />
-                  {/* The line after the bar fades from one state to the next (the last name in the list fades with it) */}
+                  {/* The line after the bar fades from one state to the next (nothing while fields are still empty) */}
                   <AnimatePresence mode="wait" initial={false}>
                     <motion.span
                       key={problems.length ? 'need' : !settingsReady ? 'settings' : 'ready'}
@@ -1171,11 +1160,7 @@ export default function Wafid() {
                       exit={{ opacity: 0 }}
                       transition={{ duration: DURATION.fast, ease: EASE }}
                     >
-                  {problems.length ? (
-                    <span className="text-warning">
-                      · still needed: <NeededList names={problems} />
-                    </span>
-                  ) : !settingsReady ? (
+                  {problems.length ? null : !settingsReady ? (
                     <span className="text-warning">· set the country travelling to, email and phone in Settings first</span>
                   ) : (
                     <>
