@@ -153,7 +153,7 @@ export default function Dashboard() {
         <Stat icon={FaUserCheck} label="Made by me (this month)" value={d.mine} tone="bg-success/10 text-success" />
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-5">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-5">
         <section className="reveal rounded-3xl border border-base-300/80 bg-base-100 p-6 shadow-sm xl:col-span-2">
           <h2 className="font-display text-lg font-bold">Last 7 days</h2>
           <p className="mb-6 text-sm text-base-content/55">Forms made each day</p>

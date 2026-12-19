@@ -70,6 +70,9 @@
   --noise: 0;
 }
 
+/* short: a short window (e.g. a 1366×768 laptop, about 650 px tall inside the browser) */
+@custom-variant short (@media (max-height: 740px));
+
 @theme {
   --font-sans: "Plus Jakarta Sans", "Hind Siliguri", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Plus Jakarta Sans", "Hind Siliguri", ui-sans-serif, system-ui, sans-serif;
@@ -281,6 +284,7 @@ a, button, [role='button'], summary, label { -webkit-tap-highlight-color: transp
 /* The box keeps daisyUI's modal-box look. daisyUI's own slide, scale and opacity (0 until its own .modal
    opens) are turned off: the zoom wrapper around the box does the zoom and the fade */
 .anim-modal-box { position: relative; max-height: calc(100vh - 5em); grid-row-start: auto; grid-column-start: auto; translate: none !important; scale: none !important; opacity: 1 !important; transition: none !important; box-shadow: 0 12px 32px -12px rgb(0 0 0 / 0.35); }
+.anim-modal-box.is-morphing { overflow: hidden !important; }
 /* Page behind does not scroll while a modal is open */
 :root:has(.anim-modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 

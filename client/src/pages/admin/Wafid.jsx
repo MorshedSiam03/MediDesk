@@ -253,7 +253,8 @@ function SetupModal({ open, onClose }) {
   const reduceMotion = useReducedMotion();
   return (
     <AnimatedModal open={open} onClose={onClose} title="MediDesk Wafid এক্সটেনশন" wide>
-      {/* Two columns on a computer (left: status, download, tabs; right: the steps), so it fits the screen */}
+      {/* Two columns on a computer (left: status, download, tabs; right: the steps), so it fits the screen;
+          in a short window the steps sit closer together, so it fits without a scrollbar */}
       <div className="grid gap-5 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <div className="min-w-0">
           <p className="text-sm text-base-content/65">
@@ -326,7 +327,7 @@ function SetupModal({ open, onClose }) {
             key={tab}
             layout="position"
             transition={{ layout: reduceMotion ? { duration: 0 } : modalMorph }}
-            className="space-y-3 text-sm"
+            className="space-y-3 text-sm short:space-y-1.5"
             variants={reduceMotion ? STEPS_NONE : STEPS_MAGIC}
             initial="hidden"
             animate="show"
@@ -337,13 +338,13 @@ function SetupModal({ open, onClose }) {
                 <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-bold text-primary">{i + 1}</span>
                 <span className="pt-0.5">
                   <span className="font-semibold">{t}</span>
-                  <span className="mt-0.5 block text-base-content/65">{d}</span>
+                  <span className="mt-0.5 block text-base-content/65 short:text-[13px] short:leading-snug">{d}</span>
                 </span>
               </motion.li>
             ))}
           </motion.ol>
           </AnimatePresence>
-          <motion.details layout="position" transition={{ layout: reduceMotion ? { duration: 0 } : modalMorph }} className="mt-4 rounded-2xl bg-base-200/60 p-3 text-sm">
+          <motion.details layout="position" transition={{ layout: reduceMotion ? { duration: 0 } : modalMorph }} className="mt-4 rounded-2xl bg-base-200/60 p-3 text-sm short:mt-2 short:py-2">
             <summary className="cursor-pointer font-semibold">এক্সটেনশন লাগানো যাচ্ছে না? বুকমার্ক ব্যবহার করুন</summary>
             <p className="mt-2 text-base-content/65">নিচের বাটনটি টেনে বুকমার্ক-বারে রাখুন (Ctrl+Shift+B চাপলে বারটি দেখা যায়)। “Fill on Wafid” চাপার পর Wafid-এর পেজে এই বুকমার্কে ক্লিক করুন। (বুকমার্ক দিয়ে “Create Pay Link” হয় না।)</p>
             <a

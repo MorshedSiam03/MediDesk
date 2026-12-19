@@ -88,6 +88,7 @@ const ZOOM_IN = 'scale(1) translateZ(0)';
 export function AnimatedModal({ open, onClose, title, children, wide = false }) {
   const ref = useRef(null);
   const opener = useRef(null);
+  const boxRef = useRef(null);
   const reduce = useReducedMotion();
   // The dialog is open (showModal done): only then does the box mount and zoom in
   const [ready, setReady] = useState(false);
@@ -147,6 +148,11 @@ export function AnimatedModal({ open, onClose, title, children, wide = false }) 
             <LayoutGroup>
               <motion.div
                 layout
+                // While it changes size, the content is moved by transforms and looks taller than the box for a
+                // moment: no scrollbar then (a class, not state, so nothing re-renders mid-animation)
+                onLayoutAnimationStart={() => boxRef.current?.classList.add('is-morphing')}
+                onLayoutAnimationComplete={() => boxRef.current?.classList.remove('is-morphing')}
+                ref={boxRef}
                 className={`modal-box anim-modal-box ${wide ? 'max-w-3xl' : ''}`}
                 style={{ borderRadius: 16 }}
                 transition={{ layout: reduce ? NONE : MORPH }}
