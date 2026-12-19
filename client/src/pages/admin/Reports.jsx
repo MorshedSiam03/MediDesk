@@ -2,65 +2,21 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { FaPlus, FaMagnifyingGlass, FaFilePdf, FaPen, FaNotesMedical, FaEye } from 'react-icons/fa6';
-import api, { errMsg, getPrivateFile } from '../../lib/api';
+import api, { errMsg } from '../../lib/api';
 import { fmtDate } from '../../lib/format';
-import { downloadReportPdf } from '../../lib/reports';
-import { PageHeader, Empty, Pagination, AnimatedModal } from '../../components/admin/ui';
-import PdfPage from '../../components/admin/PdfPage';
+import { downloadReportPdf, viewReportPdf } from '../../lib/reports';
+import { PageHeader, Empty, Pagination } from '../../components/admin/ui';
 import { ListSkeleton } from '../../components/Skeleton';
 
 const FitBadge = ({ fit }) =>
   fit ? <span className={`badge badge-soft badge-sm font-semibold ${fit === 'FIT' ? 'badge-success' : 'badge-error'}`}>{fit === 'FIT' ? 'Fit' : 'Not fit'}</span> : null;
 
-/** A saved report's PDF, shown on the page (no download) */
-function ViewReport({ report, onClose, onDownload }) {
-  const [pdf, setPdf] = useState(null);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    if (!report) return;
-    let alive = true;
-    setPdf(null);
-    setError('');
-    getPrivateFile(`/reports/${report._id}/pdf?inline=1`)
-      .then((b) => alive && setPdf(b))
-      .catch((e) => alive && setError(errMsg(e)));
-    return () => {
-      alive = false;
-    };
-  }, [report]);
-  return (
-    <AnimatedModal open={!!report} onClose={onClose} title={report ? `${report.name} · ${report.passportNumber}` : ''} wide>
-      {error ? (
-        <p className="rounded-xl bg-error/10 p-3 text-sm text-error">{error}</p>
-      ) : pdf ? (
-        <PdfPage data={pdf} />
-      ) : (
-        <div className="grid aspect-[612/792] w-full place-items-center rounded-sm bg-base-200">
-          <span className="loading loading-spinner loading-md text-primary" />
-        </div>
-      )}
-      <div className="modal-action">
-        <button type="button" className="btn btn-ghost" onClick={onClose}>
-          Close
-        </button>
-        {report && (
-          <button type="button" className="btn btn-primary" onClick={() => onDownload(report)}>
-            <FaFilePdf /> Download
-          </button>
-        )}
-      </div>
-    </AnimatedModal>
-  );
-}
-
-/** Malaysia medical reports (sample copies in the clinic's own design) */
 export default function Reports() {
   const [q, setQ] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [data, setData] = useState(null);
   const [busyId, setBusyId] = useState('');
-  const [viewing, setViewing] = useState(null);
 
   // Search 300ms after typing stops
   useEffect(() => {
@@ -82,10 +38,11 @@ export default function Reports() {
     };
   }, [search, page]);
 
-  const download = async (r) => {
-    setBusyId(r._id);
+  // View opens the PDF in a new browser tab (as MiGRAMS does); PDF downloads it
+  const download = async (r, view = false) => {
+    setBusyId(r._id + (view ? ':view' : ''));
     try {
-      await downloadReportPdf(r);
+      await (view ? viewReportPdf : downloadReportPdf)(r);
     } catch (e) {
       toast.error(errMsg(e));
     } finally {
@@ -94,8 +51,8 @@ export default function Reports() {
   };
 
   const viewButton = (r) => (
-    <button className="btn btn-sm btn-ghost" onClick={() => setViewing(r)} aria-label="View" title="View the report">
-      <FaEye />
+    <button className="btn btn-sm btn-ghost" onClick={() => download(r, true)} disabled={!!busyId} aria-label="View PDF" title="Open the report in a new tab">
+      {busyId === r._id + ':view' ? <span className="loading loading-spinner loading-xs" /> : <FaEye />}
     </button>
   );
   const pdfButton = (r) => (
@@ -208,7 +165,6 @@ export default function Reports() {
           </>
         )}
       </div>
-      <ViewReport report={viewing} onClose={() => setViewing(null)} onDownload={download} />
     </div>
   );
 }

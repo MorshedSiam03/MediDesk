@@ -174,6 +174,21 @@ export async function downloadReportPdf(report) {
   saveBlob(new Blob([blob], { type: 'application/pdf' }), pdfName(report));
 }
 
+/** A saved report's PDF in a new browser tab (the tab must open right on click, or the popup is blocked) */
+export async function viewReportPdf(report) {
+  const win = window.open('', '_blank');
+  try {
+    const blob = await getPrivateFile(`/reports/${report._id}/pdf?inline=1`);
+    const url = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
+    if (win) win.location.href = url;
+    else saveBlob(blob, pdfName(report));
+    setTimeout(() => URL.revokeObjectURL(url), 120_000);
+  } catch (e) {
+    win?.close();
+    throw e;
+  }
+}
+
 /** PDF of an unsaved report in a new tab (the tab must open right on click, or the popup is blocked) */
 export async function previewReportPdf(report) {
   const win = window.open('', '_blank');

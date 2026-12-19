@@ -87,13 +87,17 @@ const ZOOM_IN = 'scale(1) translateZ(0)';
 
 export function AnimatedModal({ open, onClose, title, children, wide = false }) {
   const ref = useRef(null);
+  const opener = useRef(null);
   const reduce = useReducedMotion();
   // The dialog is open (showModal done): only then does the box mount and zoom in
   const [ready, setReady] = useState(false);
   useEffect(() => {
     const d = ref.current;
     if (!open) return setReady(false);
-    if (d && !d.open) d.showModal();
+    if (d && !d.open) {
+      opener.current = document.activeElement; // focus goes back here when it closes
+      d.showModal();
+    }
     const f = requestAnimationFrame(() => setReady(true));
     return () => cancelAnimationFrame(f);
   }, [open]);
@@ -110,7 +114,15 @@ export function AnimatedModal({ open, onClose, title, children, wide = false }) 
         close();
       }}
     >
-      <AnimatePresence onExitComplete={() => !open && ref.current?.open && ref.current.close()}>
+      <AnimatePresence
+        onExitComplete={() => {
+          if (open || !ref.current?.open) return;
+          ref.current.close();
+          // ✕ (which had focus) is gone by now, so the browser may not give focus back by itself
+          const back = opener.current;
+          if (back?.isConnected && document.activeElement !== back) back.focus({ preventScroll: true });
+        }}
+      >
         {shown && (
           <motion.div
             key="backdrop"
