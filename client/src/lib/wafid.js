@@ -201,3 +201,51 @@ export const WAFID_BOOKMARKLET =
 
 /** The Chrome extension (made by scripts/build-wafid-extension.mjs) */
 export const WAFID_EXTENSION_ZIP = '/medidesk-wafid-extension.zip';
+
+/*
+ * "Fill on Wafid" tabs: the person presses Save on Wafid themselves. Each such tab gets a job id (f…) kept
+ * here with the booking's passport; when the tab reaches its pay page the extension (1.6+) hands the link to
+ * MediDesk's open pages (mdWafidDone, type 'fill'), and useWafidFillLinks saves it in the booking list.
+ * Only jobs made on this computer count: what the passport is comes from here, never from Wafid's page.
+ */
+const FILL_JOBS = 'medidesk_wafid_fill_jobs';
+const FILL_JOB_LIFE = 3 * 60 * 60 * 1000; // a form left open longer than this is not waited for
+
+const readFillJobs = () => {
+  try {
+    const all = JSON.parse(localStorage.getItem(FILL_JOBS) || '{}');
+    const fresh = {};
+    for (const [k, v] of Object.entries(all)) if (v && Date.now() - v.at < FILL_JOB_LIFE) fresh[k] = v;
+    return fresh;
+  } catch {
+    return {};
+  }
+};
+const writeFillJobs = (jobs) => {
+  try {
+    localStorage.setItem(FILL_JOBS, JSON.stringify(jobs));
+  } catch {
+    /* ignore */
+  }
+};
+
+/** A new "Fill on Wafid" job for this booking: { passport, name, linkedFor } → its id (pass it to wafidLink) */
+export function newFillJob(info) {
+  const job = 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  writeFillJobs({ ...readFillJobs(), [job]: { ...info, at: Date.now() } });
+  return job;
+}
+
+/** Takes a fill job out (once: a second MediDesk tab finds it gone) → its info, or null */
+export function takeFillJob(job) {
+  const jobs = readFillJobs();
+  const info = jobs[job] || null;
+  if (info) {
+    delete jobs[job];
+    writeFillJobs(jobs);
+  }
+  return info;
+}
+
+/** Fired on window when a "Fill on Wafid" pay link was saved: detail { passport, link, center } */
+export const FILL_LINK_EVENT = 'medidesk:wafid-fill-link';

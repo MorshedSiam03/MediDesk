@@ -4,6 +4,7 @@ import User, { ROLES } from '../models/User.js';
 import MigramsForm from '../models/MigramsForm.js';
 import MedicalReport from '../models/MedicalReport.js';
 import WafidCandidate from '../models/WafidCandidate.js';
+import ActivityLog from '../models/ActivityLog.js';
 import { protect, adminOnly } from '../middleware/auth.js';
 import { asyncHandler, HttpError } from '../utils/helpers.js';
 import { checkPassword } from '../utils/password.js';
@@ -31,14 +32,17 @@ router.get(
   '/',
   asyncHandler(async (_req, res) => {
     const from = monthStart();
-    const [users, forms, reports, bookings] = await Promise.all([
+    const [users, forms, reports, bookings, fillRows] = await Promise.all([
       User.find().sort({ createdAt: 1 }).lean(),
       countBy(MigramsForm, { createdAt: { $gte: from } }),
       countBy(MedicalReport, { createdAt: { $gte: from } }),
       countBy(WafidCandidate, { linkedAt: { $gte: from }, payLink: { $gt: '' } }),
+      // "Fill on Wafid" presses: each is in the activity log
+      ActivityLog.aggregate([{ $match: { action: 'wafid.fill', createdAt: { $gte: from } } }, { $group: { _id: '$user', n: { $sum: 1 } } }]),
     ]);
-    // month: what each user made this month (MiGRAMS forms, Malaysia reports, Wafid pay links)
-    const month = (id) => ({ forms: forms[id] || 0, reports: reports[id] || 0, bookings: bookings[id] || 0 });
+    const fills = Object.fromEntries(fillRows.filter((r) => r._id).map((r) => [String(r._id), r.n]));
+    // month: what each user made this month (MiGRAMS forms, Malaysia reports, Wafid pay links, "Fill on Wafid" presses)
+    const month = (id) => ({ forms: forms[id] || 0, reports: reports[id] || 0, bookings: bookings[id] || 0, fills: fills[id] || 0 });
     res.json({ users: users.map((u) => ({ ...out(u), month: month(String(u._id)) })), modules: MODULES, monthFrom: from });
   })
 );

@@ -7,7 +7,7 @@ import { FaMagnifyingGlass, FaCopy, FaCheck, FaArrowUpRightFromSquare, FaPlus, F
 import api, { errMsg } from '../../lib/api';
 import { fmtDate, fmtClock } from '../../lib/format';
 import { useAuth } from '../../context/AuthContext';
-import { cityName, travelName, canReadCenter, readCenterInBackground } from '../../lib/wafid';
+import { cityName, travelName, canReadCenter, readCenterInBackground, FILL_LINK_EVENT } from '../../lib/wafid';
 import { PageHeader, Empty, Pagination } from '../../components/admin/ui';
 
 // Wafid's payment link works for 10 minutes; not paid by then, it expires
@@ -256,6 +256,14 @@ export default function WafidBookings() {
     return () => clearTimeout(t);
   }, [q]);
 
+  // A pay link made through "Fill on Wafid" was saved: load the list again
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const again = () => setTick((t) => t + 1);
+    window.addEventListener(FILL_LINK_EVENT, again);
+    return () => window.removeEventListener(FILL_LINK_EVENT, again);
+  }, []);
+
   useEffect(() => {
     let alive = true;
     api
@@ -272,7 +280,7 @@ export default function WafidBookings() {
     return () => {
       alive = false;
     };
-  }, [search, who, page]);
+  }, [search, who, page, tick]);
 
   // The extension (1.6+) opens a pay link in a minimized window and reads it (nothing is pressed or sent):
   //  - an open link without its medical center yet: read the center (it stays Active while its time runs)

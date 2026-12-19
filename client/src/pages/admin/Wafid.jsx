@@ -56,6 +56,8 @@ import {
   WAFID_VISAS,
   professionFor,
   saveOnWafidInBackground,
+  newFillJob,
+  FILL_LINK_EVENT,
 } from '../../lib/wafid';
 
 const DATE_RE = /^\d{2}\/\d{2}\/\d{4}$/;
@@ -552,6 +554,12 @@ export default function Wafid() {
   const [passport, setPassport] = useState('');
   const [finding, setFinding] = useState(false);
   const [c, setC] = useState(EMPTY); // the candidate being filled
+  // A pay link made through "Fill on Wafid" (saved by the layout): show it here if it is this candidate's
+  useEffect(() => {
+    const got = (e) => setC((x) => (x.passportNumber && x.passportNumber === e.detail.passport ? { ...x, payLink: e.detail.link } : x));
+    window.addEventListener(FILL_LINK_EVENT, got);
+    return () => window.removeEventListener(FILL_LINK_EVENT, got);
+  }, []);
   const [saved, setSaved] = useState(false); // saved here before
   const [marks, setMarks] = useState({}); // field -> scan | missing | suggested
   const [maritalAuto, setMaritalAuto] = useState(true);
@@ -804,10 +812,16 @@ export default function Wafid() {
       if (err?.response?.status === 402) refreshUser().catch(() => {});
       return toast.error(errMsg(err));
     }
+    // The pay link Wafid gives once the person presses Save there comes back to the booking list (extension 1.6+)
+    const job = newFillJob({
+      passport: c.passportNumber,
+      name: [c.firstName, c.lastName].filter((x) => x && x !== '.').join(' '),
+      linkedFor: { country: settings.country, city: settings.city, traveledCountry: settings.traveledCountry },
+    });
     if (tab) {
       tab.opener = null;
-      tab.location.href = wafidLink(c, settings, false);
-    } else window.open(wafidLink(c, settings, false), '_blank', 'noopener');
+      tab.location.href = wafidLink(c, settings, false, job);
+    } else window.open(wafidLink(c, settings, false, job), '_blank', 'noopener');
     toast.success(freeUse ? 'Wafid opened — the form fills itself (else click the bookmark there)' : 'Wafid opened (1 coin used) — the form fills itself');
     setBusy(true);
     try {

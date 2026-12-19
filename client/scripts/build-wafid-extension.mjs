@@ -86,6 +86,10 @@ const bridgeMd = `// MediDesk Wafid: lets MediDesk save a candidate on Wafid in 
     if (warm) port.postMessage({ type: 'warm', url: String(warm.url || '') });
     else port.postMessage({ type: 'start', job: String(j.job || ''), url: String(j.url || '') });
   });
+  // A pay link made in a tab "Fill on Wafid" opened (1.6): background.js hands it to MediDesk's open pages
+  chrome.runtime.onMessage.addListener(function (m) {
+    if (m && m.type === 'fill') window.postMessage({ mdWafidDone: { type: 'fill', job: String(m.job || ''), ok: true, link: String(m.link || ''), center: String(m.center || '') } }, location.origin);
+  });
 })();
 `;
 
@@ -217,8 +221,21 @@ chrome.tabs.onRemoved.addListener(function (tabId) {
   if (job) job.finish({ ok: false, msg: 'The Wafid window was closed.' });
 });
 chrome.runtime.onMessage.addListener(function (m, sender) {
-  var job = m && m.type === 'result' && sender.tab && jobs.get(sender.tab.id);
-  if (!job || (m.job && m.job !== job.id)) return;
+  if (!m || m.type !== 'result' || !sender.tab) return;
+  var job = jobs.get(sender.tab.id);
+  // Not a background job: a tab "Fill on Wafid" opened (its job starts with f) got to its pay page, after the
+  // person pressed Save. Give the link to MediDesk's open pages; the page that made the job saves it in the list.
+  if (!job) {
+    var link = m.ok && /^f[a-z0-9]{6,30}$/.test(m.job || '') && WAFID.test(sender.tab.url || '') && payLink(m.link);
+    if (!link) return;
+    chrome.tabs.query({ url: MD }, function (tabs) {
+      (tabs || []).forEach(function (t) {
+        chrome.tabs.sendMessage(t.id, { type: 'fill', job: m.job, link: link, center: String(m.center || '').slice(0, 200) }).catch(function () {});
+      });
+    });
+    return;
+  }
+  if (m.job && m.job !== job.id) return;
   if (m.ok && payLink(m.link)) job.finish({ ok: true, link: payLink(m.link), center: String(m.center || '').slice(0, 200), paid: !!m.paid });
   else if (!m.ok) job.finish({ ok: false, msg: m.msg || 'Wafid did not Link.' });
 });

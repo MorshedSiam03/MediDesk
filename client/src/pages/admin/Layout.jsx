@@ -9,6 +9,7 @@ import MeAvatar from '../../components/MeAvatar';
 import { useAuth } from '../../context/AuthContext';
 import { isAdmin, can } from '../../lib/roles';
 import Logo from '../../components/Logo';
+import useWafidFillLinks from '../../lib/useWafidFillLinks';
 
 const NAV = [
   // Wafid booking is MediDesk's main work: it comes first, right under the dashboard
@@ -42,6 +43,8 @@ export default function Layout() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [dark, toggleTheme] = useTheme();
+  // Pay links made through "Fill on Wafid" come into the booking list from any MediDesk page
+  useWafidFillLinks(can(user, 'wafid'));
   // Phone menu: 'open', 'closing' (its slide-out animation is playing) or false
   const [menu, setMenu] = useState(false);
   const open = menu === 'open';

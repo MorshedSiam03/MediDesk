@@ -91,6 +91,8 @@ var APPT=new RegExp('/appointment/[^/]+/'),gone=function(){return /payment sessi
 var again=null;
 if(sent&&location.hash.indexOf(H)!==0){sessionStorage.removeItem(S);
  if(PAYPAGE.test(location.pathname)){await until(function(){return !!ctr();},6000);var cn=ctr();note(sent.name+' is saved on Wafid'+(cn?' ('+cn+')':'')+'. Payment link:',0,location.href);rep(sent.job,1,'',location.href,cn);}
+ /* Filled for the person, who pressed Save: Wafid showed the form again (something to fix); wait for the next Save (3 hours at most) */
+ else if(sent.manual){if(Date.now()-sent.at<10800000)sessionStorage.setItem(S,JSON.stringify(sent));return;}
  else{await until(function(){return document.readyState==='complete';},5000);await w(600);var er=errs();if(!er.length)er=why(sent);
   /* Wafid refused only its reCAPTCHA check: fill the form again and save once more (twice at most) */
   if(sent.d&&(sent.d.tries||0)<2&&er.length&&er.every(function(t){return new RegExp('captcha','i').test(t);})){again=sent.d;again.tries=(again.tries||0)+1;note('Wafid security check failed, trying again ('+again.tries+')...');}
@@ -171,6 +173,8 @@ if(d.submit){
  if(before.length){sessionStorage.removeItem(S);note('Wafid did not Link '+who+': '+before.join(' · '),1);rep(d.job,0,before.join(' · '));}
  return;
 }
+/* The person presses Save: remember the job, so the pay page Wafid then opens sends its link to MediDesk */
+if(d.job)sessionStorage.setItem(S,JSON.stringify({name:who,src:d.src||'',job:d.job,at:Date.now(),manual:1}));
 note(who+' filled in (Standard Appointment). Check every field, then press Save and continue.');
 /* Wafid's own scripts may clear these a moment later: tick them again for 8 seconds */
 for(var k=0;k<20;k++){await w(400);tick('appointment_type_0');tick('confirm');}

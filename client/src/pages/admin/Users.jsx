@@ -15,7 +15,8 @@ import {
   Pencil,
   Plus,
   ShieldCheck,
-  Stamp,
+  Link2,
+  FilePenLine,
   Trash2,
   UserRound,
   Users as UsersIcon,
@@ -95,12 +96,13 @@ function UserAvatar({ u, className = '' }) {
 const MONTH_ITEMS = [
   ['forms', 'Forms', ClipboardList, 'MiGRAMS forms made this month'],
   ['reports', 'Reports', FileText, 'Malaysia medical reports made this month'],
-  ['bookings', 'Bookings', Stamp, 'Wafid pay links made this month'],
+  ['bookings', 'Pay links', Link2, 'Wafid pay links made this month'],
+  ['fills', 'Fills', FilePenLine, '“Fill on Wafid” used this month'],
 ];
 
 function MonthTiles({ month }) {
   return (
-    <div className="grid grid-cols-3 gap-2">
+    <div className="grid grid-cols-2 gap-2">
       {MONTH_ITEMS.map(([k, label, Icon, hint]) => (
         <div key={k} className="min-w-0 rounded-xl bg-muted/70 px-2.5 py-2" title={hint}>
           <p className="flex min-w-0 items-center gap-1 text-[11px] font-medium text-muted-foreground">
@@ -265,7 +267,11 @@ export default function Users() {
   const detail = users?.find((u) => u._id === detailId) || null;
   const monthName = (monthFrom ? new Date(monthFrom) : new Date()).toLocaleString('en-GB', { month: 'long', timeZone: 'Asia/Dhaka' });
   const totals = useMemo(
-    () => (users || []).reduce((t, u) => ({ forms: t.forms + (u.month?.forms || 0), reports: t.reports + (u.month?.reports || 0), bookings: t.bookings + (u.month?.bookings || 0) }), { forms: 0, reports: 0, bookings: 0 }),
+    () =>
+      (users || []).reduce(
+        (t, u) => ({ forms: t.forms + (u.month?.forms || 0), reports: t.reports + (u.month?.reports || 0), bookings: t.bookings + (u.month?.bookings || 0), fills: t.fills + (u.month?.fills || 0) }),
+        { forms: 0, reports: 0, bookings: 0, fills: 0 }
+      ),
     [users]
   );
 
@@ -340,12 +346,13 @@ export default function Users() {
 
       {/* This month, everyone together */}
       {users && (
-        <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {[
             [UsersIcon, 'Users', `${users.filter((u) => u.active).length} active of ${users.length}`, users.length],
             [ClipboardList, 'Forms', `MiGRAMS · ${monthName}`, totals.forms],
             [FileText, 'Reports', `Malaysia · ${monthName}`, totals.reports],
-            [Stamp, 'Bookings', `Wafid pay links · ${monthName}`, totals.bookings],
+            [Link2, 'Pay links', `Wafid · ${monthName}`, totals.bookings],
+            [FilePenLine, 'Fills', `Fill on Wafid · ${monthName}`, totals.fills],
           ].map(([Icon, label, sub, n]) => (
             <Card key={label} className="gap-0 rounded-2xl px-4 py-3 shadow-none">
               <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
@@ -455,7 +462,7 @@ export default function Users() {
                 <TableHead className="pl-4">User</TableHead>
                 <TableHead>Role</TableHead>
                 <TableHead>
-                  {monthName} <span className="font-normal text-muted-foreground">(forms · reports · bookings)</span>
+                  {monthName} <span className="font-normal text-muted-foreground">(forms · reports · pay links · fills)</span>
                 </TableHead>
                 <TableHead>Coins</TableHead>
                 <TableHead>Account</TableHead>
