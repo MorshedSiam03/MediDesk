@@ -195,6 +195,32 @@ function WafidSettings({ open, onClose, current, onSaved }) {
 
 /* ---------------- One-time setup: the extension (or the bookmark), in a modal ---------------- */
 
+// The Extension tabs' steps change like magic: each step blurs and fades away (top first), then each new
+// one comes out of a blur. Only opacity, transform and a little blur move.
+const STEPS_MAGIC = {
+  hidden: {},
+  show: { transition: { delayChildren: 0.15, staggerChildren: 0.07 } },
+  exit: { transition: { staggerChildren: 0.04 } },
+};
+const STEP_MAGIC = {
+  hidden: { opacity: 0, y: 10, scale: 0.97, filter: 'blur(8px)' },
+  show: { opacity: 1, y: 0, scale: 1, filter: 'blur(0px)', transition: { duration: 0.45, ease: EASE } },
+  exit: { opacity: 0, y: -8, scale: 0.98, filter: 'blur(6px)', transition: { duration: 0.3, ease: [0.4, 0, 1, 1] } },
+};
+const STEPS_NONE = { hidden: {}, show: {}, exit: {} };
+const STEP_NONE = { hidden: { opacity: 1 }, show: { opacity: 1 }, exit: { opacity: 1, transition: { duration: 0 } } };
+// Where the sparkles twinkle over the steps: [left, top, delay, size]
+const SPARKLES = [
+  ['8%', '10%', '0ms', '14px'],
+  ['70%', '6%', '120ms', '10px'],
+  ['40%', '28%', '240ms', '12px'],
+  ['85%', '42%', '80ms', '16px'],
+  ['18%', '55%', '320ms', '10px'],
+  ['60%', '66%', '180ms', '14px'],
+  ['30%', '84%', '400ms', '12px'],
+  ['78%', '88%', '260ms', '10px'],
+];
+
 function SetupModal({ open, onClose }) {
   const ref = useRef(null);
   // React does not render javascript: links, so the bookmark's address is set on the element itself
@@ -205,6 +231,7 @@ function SetupModal({ open, onClose }) {
   const latest = have === WAFID_EXT_VERSION;
   // An old one is there: show how to update first
   const [tab, setTab] = useState('install');
+  const [swaps, setSwaps] = useState(0); // tab changes by hand: each one twinkles
   useEffect(() => {
     if (open) setTab(have && !latest ? 'update' : 'install');
   }, [open, have, latest]);
@@ -260,7 +287,11 @@ function SetupModal({ open, onClose }) {
             className="mt-5 w-full"
             ariaLabel="প্রথমবার লাগানো, না আপডেট"
             value={tab}
-            onChange={setTab}
+            onChange={(v) => {
+              if (!v || v === tab) return;
+              setTab(v);
+              setSwaps((n) => n + 1);
+            }}
             options={[
               { value: 'install', label: 'প্রথমবার লাগানো' },
               {
@@ -278,26 +309,37 @@ function SetupModal({ open, onClose }) {
             মনে রাখবেন: “MediDesk Wafid” ফোল্ডারটি মুছবেন না বা সরাবেন না — সরালে এক্সটেনশন বন্ধ হয়ে যাবে, আবার “Load unpacked” করতে হবে।
           </p>
         </div>
-        <motion.div layout transition={{ layout: reduceMotion ? { duration: 0 } : modalMorph }} className="min-w-0 md:border-l md:border-base-200 md:pl-5">
-          {/* Tab change: the old steps fade out (100 ms), the box changes size (300 ms), the new steps fade in (150 ms) */}
+        <motion.div layout transition={{ layout: reduceMotion ? { duration: 0 } : modalMorph }} className="relative min-w-0 md:border-l md:border-base-200 md:pl-5">
+          {/* Tab change, like magic: the old steps blur away one after another, a few sparkles twinkle, the box
+              changes size, and the new steps come out of the blur one after another */}
+          {!reduceMotion && swaps > 0 && (
+            <span key={swaps} className="pointer-events-none absolute inset-0 z-10" aria-hidden="true">
+              {SPARKLES.map(([l, t, d, z], i) => (
+                <span key={i} className="magic-sparkle" style={{ left: l, top: t, animationDelay: d, fontSize: z }}>
+                  ✦
+                </span>
+              ))}
+            </span>
+          )}
           <AnimatePresence mode="wait" initial={false}>
           <motion.ol
             key={tab}
             layout="position"
             transition={{ layout: reduceMotion ? { duration: 0 } : modalMorph }}
             className="space-y-3 text-sm"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1, transition: { duration: reduceMotion ? 0 : 0.18, delay: reduceMotion ? 0 : 0.28 } }}
-            exit={{ opacity: 0, transition: { duration: reduceMotion ? 0 : 0.1 } }}
+            variants={reduceMotion ? STEPS_NONE : STEPS_MAGIC}
+            initial="hidden"
+            animate="show"
+            exit="exit"
           >
             {steps.map(([t, d], i) => (
-              <li key={t} className="flex gap-3">
+              <motion.li key={t} className="flex gap-3" variants={reduceMotion ? STEP_NONE : STEP_MAGIC}>
                 <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-bold text-primary">{i + 1}</span>
                 <span className="pt-0.5">
                   <span className="font-semibold">{t}</span>
                   <span className="mt-0.5 block text-base-content/65">{d}</span>
                 </span>
-              </li>
+              </motion.li>
             ))}
           </motion.ol>
           </AnimatePresence>
