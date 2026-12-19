@@ -3,7 +3,7 @@ import { AnimatePresence, m as motion } from 'framer-motion';
 import { DURATION, EASE } from '../../lib/motion';
 import { Link, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { FaMagnifyingGlass, FaCopy, FaCheck, FaArrowUpRightFromSquare, FaPlus, FaLink, FaHourglassHalf, FaLinkSlash, FaHospital, FaCircleCheck } from 'react-icons/fa6';
+import { FaMagnifyingGlass, FaCopy, FaCheck, FaArrowUpRightFromSquare, FaPlus, FaLink, FaHourglassHalf, FaLinkSlash, FaHospital, FaCircleCheck, FaRotateRight } from 'react-icons/fa6';
 import api, { errMsg } from '../../lib/api';
 import { fmtDate, fmtClock } from '../../lib/format';
 import { useAuth } from '../../context/AuthContext';
@@ -47,21 +47,33 @@ function TimeLeft({ left }) {
 }
 
 /**
- * The link's state: time left while open; past its time, what Wafid showed when the link was opened:
- * its slip or medical center → Complete, "This payment session has expired" → Expired, not opened yet → Checking.
+ * The link's state: time left while open; Expired once its 10 minutes are over; Complete when a check
+ * (the row's reload button) found it paid (Wafid shows its slip). Checking while that runs.
  * The change fades (one badge out, the next in).
  */
 function LinkTime({ left, status, checking }) {
-  const state = status || (left > 0 ? 'live' : checking ? 'checking' : 'unknown');
+  const state = checking ? 'checking' : status || 'live';
   return <StateBadge state={state} left={left} />;
 }
 
-/** A link's state as the list shows it: what Wafid said, else its medical center once past its time (Complete) */
-// An "expired" saved before it was read after the 10 minutes (no linkCheckedAt) is not trusted: it is read again
-const stateOf = (b, left) => {
-  const said = b.linkStatus === 'expired' && !b.linkCheckedAt ? '' : b.linkStatus;
-  return said || (left <= 0 && b.linkCenter ? 'complete' : '');
-};
+/** A link's state as the list shows it: Complete (a check found it paid), else Expired after 10 minutes */
+const stateOf = (b, left) => (b.linkStatus === 'complete' ? 'complete' : left > 0 ? '' : 'expired');
+
+/** The row's reload button: opens the link (through the extension, in a minimized window) and checks it */
+function CheckButton({ busy, off, onClick, className = 'btn btn-ghost btn-xs btn-square' }) {
+  return (
+    <button
+      type="button"
+      className={className}
+      onClick={onClick}
+      disabled={off}
+      title={canReadCenter() ? 'Check on Wafid: Complete if paid, Expired if not' : 'Install the MediDesk Wafid extension (1.6 or later) to check a link'}
+      aria-label="Check on Wafid"
+    >
+      <FaRotateRight className={busy ? 'animate-spin motion-reduce:animate-none' : ''} />
+    </button>
+  );
+}
 
 function StateBadge({ state, left }) {
   return (
@@ -74,7 +86,7 @@ function StateBadge({ state, left }) {
         exit={{ opacity: 0 }}
         transition={{ duration: DURATION.slow, ease: EASE }}
       >
-        {state === 'complete' ? <Complete /> : state === 'expired' ? <Expired /> : state === 'live' ? <TimeLeft left={left} /> : state === 'checking' ? <Checking /> : <NotChecked />}
+        {state === 'complete' ? <Complete /> : state === 'expired' ? <Expired /> : state === 'live' ? <TimeLeft left={left} /> : <Checking />}
       </motion.span>
     </AnimatePresence>
   );
@@ -157,7 +169,7 @@ function Complete() {
   );
 }
 
-/** Past its time, being opened to see what Wafid says */
+/** Being opened to see what Wafid shows */
 function Checking() {
   return (
     <span className="badge badge-ghost badge-sm gap-1 whitespace-nowrap" title="Opening the link to see what Wafid shows">
@@ -166,18 +178,9 @@ function Checking() {
   );
 }
 
-/** Past its time, and this computer cannot open it to check (extension 1.6 needed) */
-function NotChecked() {
-  return (
-    <span className="badge badge-ghost badge-sm gap-1 whitespace-nowrap" title="Past 10 minutes. Install the MediDesk Wafid extension 1.6 to see if Wafid shows it as complete or expired">
-      <FaHourglassHalf className="size-3" /> Not checked
-    </span>
-  );
-}
-
 function Expired() {
   return (
-    <span className="badge badge-ghost badge-sm gap-1 whitespace-nowrap" title="Wafid says: This payment session has expired">
+    <span className="badge badge-ghost badge-sm gap-1 whitespace-nowrap" title="Not paid within 10 minutes: Wafid no longer takes this link">
       <FaLinkSlash className="size-3" /> Expired
     </span>
   );
@@ -286,40 +289,38 @@ export default function WafidBookings() {
     };
   }, [search, who, page, tick]);
 
-  // The extension (1.6+) opens a pay link in a minimized window and reads it (nothing is pressed or sent),
-  // once its 10 minutes are over: Wafid shows its slip / medical center → Complete, or "This payment session
-  // has expired" → Expired. Saved on the server, so it is opened only once. One at a time, each link once
-  // while this page is open. (A past link with a center shows Complete meanwhile.)
-  const tried = useRef(new Set());
+  // The row's reload button: the extension (1.6+) opens the pay link in a minimized window and reads it
+  // (nothing is pressed or sent). Its slip → Complete (paid); past 10 minutes and Wafid says "This payment
+  // session has expired" → Expired; still open and not paid → stays as it is. Saved on the server.
+  // Nothing is opened by itself: one check at a time, when the person asks.
   const [reading, setReading] = useState('');
-  const phase = (b) => b.payLink;
-  // Only once its 10 minutes are over (an open link is left alone: the person may be paying on it). An
-  // "expired" saved without the time it was read came from before this rule: read again once.
-  const toCheck = (b) => !!b.payLink && leftOf(b, now) <= 0 && (!b.linkStatus || (b.linkStatus === 'expired' && !b.linkCheckedAt));
-  const checking = (b) => canReadCenter() && (reading === b._id || (toCheck(b) && !tried.current.has(phase(b))));
-  useEffect(() => {
-    if (!data?.items?.length || reading || !canReadCenter()) return;
-    const want = (b) => toCheck(b) && !tried.current.has(phase(b));
-    const next = data.items.find(want);
-    if (!next) return;
-    tried.current.add(phase(next));
-    setReading(next._id);
-    const job = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-    readCenterInBackground(next.payLink, job)
-      .then(async (r) => {
-        const center = r.ok ? r.center || '' : '';
-        // Its slip or medical center → Complete; Wafid's "payment session has expired" → Expired
-        const status = center ? 'complete' : !r.ok && /has expired/i.test(r.msg || '') ? 'expired' : '';
-        if (!center && !status) return;
+  const check = async (b) => {
+    if (reading) return;
+    if (!canReadCenter()) return toast.error('Install the MediDesk Wafid extension (1.6 or later) to check a link');
+    const who = nameOf(b) !== '—' ? nameOf(b) : b.passportNumber;
+    const past = leftOf(b, now) <= 0;
+    setReading(b._id);
+    try {
+      const job = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      const r = await readCenterInBackground(b.payLink, job);
+      const center = r.ok ? r.center || '' : '';
+      const status = r.paid || (past && center) ? 'complete' : past && !r.ok && /has expired/i.test(r.msg || '') ? 'expired' : '';
+      if (center || status) {
         const saved = await api
-          .put(`/wafid/bookings/${encodeURIComponent(next.passportNumber)}/center`, { link: next.payLink, center, status })
-          .then(() => true, () => false);
+          .put(`/wafid/bookings/${encodeURIComponent(b.passportNumber)}/center`, { link: b.payLink, center, status })
+          .then(() => true, (e) => (toast.error(errMsg(e)), false));
         if (!saved) return;
         const at = new Date().toISOString();
-        setData((d) => d && { ...d, items: d.items.map((x) => (x._id === next._id ? { ...x, linkCenter: center || x.linkCenter, linkStatus: status || x.linkStatus, linkCheckedAt: status ? at : x.linkCheckedAt } : x)) });
-      })
-      .finally(() => setReading(''));
-  }, [data, now, reading]);
+        setData((d) => d && { ...d, items: d.items.map((x) => (x._id === b._id ? { ...x, linkCenter: center || x.linkCenter, linkStatus: status || x.linkStatus, linkCheckedAt: status ? at : x.linkCheckedAt } : x)) });
+      }
+      if (status === 'complete') toast.success(`${who}: Complete${center ? ` · ${center}` : ''}`);
+      else if (status === 'expired') toast(`${who}: Expired — Wafid says the payment session has expired`, { icon: '⌛' });
+      else if (!past) toast(`${who}: not paid yet — the link is still open`, { icon: '⏳' });
+      else toast.error(`${who}: ${r.msg || 'Wafid did not answer. Try again.'}`);
+    } finally {
+      setReading('');
+    }
+  };
 
   return (
     <div>
@@ -418,7 +419,10 @@ export default function WafidBookings() {
                         )}
                       </td>
                       <td>
-                        <LinkTime left={left} status={status} checking={checking(b)} />
+                        <span className="flex items-center gap-1">
+                          <LinkTime left={left} status={status} checking={reading === b._id} />
+                          <CheckButton busy={reading === b._id} off={!!reading} onClick={() => check(b)} />
+                        </span>
                       </td>
                       {admin && (
                         <td className="text-sm">
@@ -467,12 +471,14 @@ export default function WafidBookings() {
                       </p>
                     )}
                     {admin && <p className="truncate text-xs text-base-content/50">by {b.createdBy?.name || 'Deleted user'}</p>}
+                    {/* The state and its check button, on their own line (the name keeps the width) */}
+                    <div className="mt-1.5 flex items-center gap-1">
+                      <LinkTime left={left} status={status} checking={reading === b._id} />
+                      <CheckButton busy={reading === b._id} off={!!reading} onClick={() => check(b)} />
+                    </div>
                   </div>
-                  {gone ? (
-                    <LinkTime left={left} status={status} checking={checking(b)} />
-                  ) : (
+                  {!gone && (
                     <>
-                      <LinkTime left={left} status={status} checking={checking(b)} />
                       <CopyButton link={b.payLink} className="btn btn-ghost btn-sm" />
                       <a href={b.payLink} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-sm" aria-label="Open on Wafid">
                         <FaArrowUpRightFromSquare />
