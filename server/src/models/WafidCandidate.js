@@ -33,6 +33,8 @@ const wafidCandidateSchema = new mongoose.Schema(
     linkTravel: { type: String, trim: true, match: [/^([A-Z]{2,3})?$/, 'Country code'], default: '' },
     // The medical center Wafid gave this booking, read from its pay page (shown under the name in the list)
     linkCenter: { type: String, trim: true, maxlength: 200, default: '' },
+    // What Wafid showed when the link was opened after its time: its slip or medical center (complete) or "This payment session has expired"
+    linkStatus: { type: String, enum: ['', 'complete', 'expired'], default: '' },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   },
   { timestamps: true }

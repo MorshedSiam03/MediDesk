@@ -163,7 +163,7 @@ export function saveOnWafidInBackground(url, job) {
       const m = e.source === window && e.data && e.data.mdWafidDone;
       if (!m || m.job !== job) return;
       if (m.type === 'started') started = true;
-      else done({ ok: !!m.ok, link: m.link || '', msg: m.msg || '', center: String(m.center || '') });
+      else done({ ok: !!m.ok, link: m.link || '', msg: m.msg || '', center: String(m.center || ''), paid: !!m.paid });
     };
     const noStart = setTimeout(() => {
       if (!started) done({ ok: false, msg: 'The extension did not answer. Press reload on it in chrome://extensions, then try again.' });
@@ -182,7 +182,7 @@ export const canReadCenter = () => {
 
 /**
  * Opens a pay link in a minimized window (through the extension) and reads the medical
- * center Wafid gave the booking (an open link shows it; a paid one, its slip). Nothing is pressed or sent. Resolves with { ok, center } or { ok: false, msg }.
+ * center Wafid gave the booking (an open link shows it; a paid one, its slip). Nothing is pressed or sent. Resolves with { ok, center, paid } (paid: Wafid showed the slip) or { ok: false, msg }.
  */
 export function readCenterInBackground(payLink, job) {
   const url = String(payLink).split('#')[0] + HASH_TAG + toHash({ read: 1, job, link: String(payLink).split('#')[0], src: window.location.origin });

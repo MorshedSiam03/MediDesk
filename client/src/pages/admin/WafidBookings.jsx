@@ -3,7 +3,7 @@ import { AnimatePresence, m as motion } from 'framer-motion';
 import { DURATION, EASE } from '../../lib/motion';
 import { Link, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { FaMagnifyingGlass, FaCopy, FaCheck, FaArrowUpRightFromSquare, FaPlus, FaLink, FaHourglassHalf, FaLinkSlash, FaHospital } from 'react-icons/fa6';
+import { FaMagnifyingGlass, FaCopy, FaCheck, FaArrowUpRightFromSquare, FaPlus, FaLink, FaHourglassHalf, FaLinkSlash, FaHospital, FaCircleCheck } from 'react-icons/fa6';
 import api, { errMsg } from '../../lib/api';
 import { fmtDate, fmtClock } from '../../lib/format';
 import { useAuth } from '../../context/AuthContext';
@@ -46,20 +46,24 @@ function TimeLeft({ left }) {
   );
 }
 
-/** Time left, or "Expired": the change fades (the live badge out, the gray one in) */
-function LinkTime({ left }) {
-  const gone = left <= 0;
+/**
+ * The link's state: time left while open; past its time, what Wafid showed when the link was opened:
+ * its slip or medical center → Complete, "This payment session has expired" → Expired, not opened yet → Checking.
+ * The change fades (one badge out, the next in).
+ */
+function LinkTime({ left, status, checking }) {
+  const state = status || (left > 0 ? 'live' : checking ? 'checking' : 'unknown');
   return (
     <AnimatePresence mode="wait" initial={false}>
       <motion.span
-        key={gone ? 'gone' : 'live'}
+        key={state}
         className="inline-flex"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         transition={{ duration: DURATION.slow, ease: EASE }}
       >
-        {gone ? <Expired /> : <TimeLeft left={left} />}
+        {state === 'complete' ? <Complete /> : state === 'expired' ? <Expired /> : state === 'live' ? <TimeLeft left={left} /> : state === 'checking' ? <Checking /> : <NotChecked />}
       </motion.span>
     </AnimatePresence>
   );
@@ -133,9 +137,36 @@ const rowIn = (i, gone) => ({
 /** The cyan bar that slides in at the left of a row under the mouse */
 const Accent = () => <span aria-hidden="true" className="pointer-events-none absolute inset-y-1.5 left-0 w-1 -translate-x-full rounded-r-full bg-cyan-400 opacity-0 transition duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0 group-hover:opacity-100" />;
 
+/** Wafid showed this link's slip or its medical center */
+function Complete() {
+  return (
+    <span className="badge badge-success badge-soft badge-sm gap-1 whitespace-nowrap" title="Wafid shows this booking's slip and medical center">
+      <FaCircleCheck className="size-3" /> Complete
+    </span>
+  );
+}
+
+/** Past its time, being opened to see what Wafid says */
+function Checking() {
+  return (
+    <span className="badge badge-ghost badge-sm gap-1 whitespace-nowrap" title="Opening the link to see what Wafid shows">
+      <span className="loading loading-spinner size-3" /> Checking
+    </span>
+  );
+}
+
+/** Past its time, and this computer cannot open it to check (extension 1.6 needed) */
+function NotChecked() {
+  return (
+    <span className="badge badge-ghost badge-sm gap-1 whitespace-nowrap" title="Past 10 minutes. Install the MediDesk Wafid extension 1.6 to see if Wafid shows it as complete or expired">
+      <FaHourglassHalf className="size-3" /> Not checked
+    </span>
+  );
+}
+
 function Expired() {
   return (
-    <span className="badge badge-ghost badge-sm gap-1 whitespace-nowrap" title="Not paid within 10 minutes: Wafid no longer takes this link">
+    <span className="badge badge-ghost badge-sm gap-1 whitespace-nowrap" title="Wafid says: This payment session has expired">
       <FaLinkSlash className="size-3" /> Expired
     </span>
   );
@@ -179,28 +210,6 @@ function Center({ b, reading }) {
   return null;
 }
 
-// Pay links that expired unpaid (Wafid shows no center for them), kept on this computer so they are not opened again
-const NO_CENTER_KEY = 'medidesk_wafid_no_center';
-const noCenter = {
-  list: (() => {
-    try {
-      return new Set(JSON.parse(localStorage.getItem(NO_CENTER_KEY) || '[]'));
-    } catch {
-      return new Set();
-    }
-  })(),
-  has(l) {
-    return this.list.has(l);
-  },
-  add(l) {
-    this.list.add(l);
-    try {
-      localStorage.setItem(NO_CENTER_KEY, JSON.stringify([...this.list].slice(-500)));
-    } catch {
-      /* ignore */
-    }
-  },
-};
 
 const nameOf = (b) => [b.firstName, b.lastName].filter((x) => x && x !== '.').join(' ') || '—';
 const when = (b) => b.linkedAt || b.updatedAt;
@@ -258,27 +267,35 @@ export default function WafidBookings() {
     };
   }, [search, who, page]);
 
-  // A booking whose medical center is not known yet: the extension (1.6+) opens its pay link in a minimized
-  // window and reads it (nothing is pressed). An open link shows the center; once paid, its slip does; an
-  // unpaid link past its time shows nothing, and is remembered so it is not opened again.
-  // One at a time, open links first, each link once while this page is open.
+  // The extension (1.6+) opens a pay link in a minimized window and reads it (nothing is pressed or sent):
+  //  - an open link without its medical center yet: read the center (it stays Active while its time runs)
+  //  - a link past its 10 minutes not checked yet: Wafid shows its slip / medical center → Complete,
+  //    or "This payment session has expired" → Expired. Saved on the server, so it is opened only once.
+  // One at a time, open links first; each link once in each phase while this page is open.
   const tried = useRef(new Set());
   const [reading, setReading] = useState('');
+  const phase = (b) => `${b.payLink}|${leftOf(b, now) > 0 ? 'open' : 'past'}`;
+  const toCheck = (b) => !!b.payLink && !b.linkStatus && (leftOf(b, now) > 0 ? !b.linkCenter : true);
+  const checking = (b) => canReadCenter() && (reading === b._id || (toCheck(b) && !tried.current.has(phase(b))));
   useEffect(() => {
     if (!data?.items?.length || reading || !canReadCenter()) return;
-    const want = (b) => !b.linkCenter && b.payLink && !tried.current.has(b.payLink) && !noCenter.has(b.payLink);
+    const want = (b) => toCheck(b) && !tried.current.has(phase(b));
     const next = data.items.find((b) => want(b) && leftOf(b, now) > 0) || data.items.find(want);
     if (!next) return;
-    tried.current.add(next.payLink);
+    const past = leftOf(next, now) <= 0;
+    tried.current.add(phase(next));
     setReading(next._id);
     const job = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
     readCenterInBackground(next.payLink, job)
       .then(async (r) => {
-        // Past its time and not paid: Wafid will never show a center for it
-        if (!r.ok && /has expired and was not paid/i.test(r.msg || '')) noCenter.add(next.payLink);
-        if (!r.ok || !r.center) return;
-        await api.put(`/wafid/bookings/${encodeURIComponent(next.passportNumber)}/center`, { link: next.payLink, center: r.center }).catch(() => {});
-        setData((d) => d && { ...d, items: d.items.map((x) => (x._id === next._id ? { ...x, linkCenter: r.center } : x)) });
+        const center = r.ok ? r.center || '' : '';
+        // Its slip, or its center once past its time → Complete; Wafid's "payment session has expired" → Expired
+        const status = center && (r.paid || past) ? 'complete' : !r.ok && /has expired/i.test(r.msg || '') ? 'expired' : '';
+        if (!center && !status) return;
+        await api
+          .put(`/wafid/bookings/${encodeURIComponent(next.passportNumber)}/center`, { link: next.payLink, center, status })
+          .catch(() => {});
+        setData((d) => d && { ...d, items: d.items.map((x) => (x._id === next._id ? { ...x, linkCenter: center || x.linkCenter, linkStatus: status || x.linkStatus } : x)) });
       })
       .finally(() => setReading(''));
   }, [data, now, reading]);
@@ -336,7 +353,7 @@ export default function WafidBookings() {
                     <th>Passport</th>
                     <th>City / Country</th>
                     <th>Pay link</th>
-                    <th>Time left</th>
+                    <th>Status</th>
                     {admin && <th>Made by</th>}
                     <th>Linked</th>
                   </tr>
@@ -345,14 +362,15 @@ export default function WafidBookings() {
                   <AnimatePresence initial={true}>
                   {data.items.map((b, i) => {
                     const left = leftOf(b, now);
-                    const gone = left <= 0;
+                    const gone = b.linkStatus === 'expired';
+                    const open = !b.linkStatus && left > 0;
                     return (
                     <motion.tr key={b._id} layout="position" {...rowIn(i, gone)} className={`group ${gone ? 'grayscale' : 'hover'}`}>
                       <td className="relative max-w-[18rem] font-medium">
                         <Accent />
                         <span className="flex items-center gap-2">
                           <span className="truncate">{nameOf(b)}</span>
-                          {!gone && <ActiveBadge />}
+                          {open && <ActiveBadge />}
                         </span>
                         <Center b={b} reading={reading === b._id} />
                       </td>
@@ -378,7 +396,7 @@ export default function WafidBookings() {
                         )}
                       </td>
                       <td>
-                        <LinkTime left={left} />
+                        <LinkTime left={left} status={b.linkStatus} checking={checking(b)} />
                       </td>
                       {admin && (
                         <td className="text-sm">
@@ -403,7 +421,8 @@ export default function WafidBookings() {
               <AnimatePresence initial={true}>
               {data.items.map((b, i) => {
                 const left = leftOf(b, now);
-                const gone = left <= 0;
+                const gone = b.linkStatus === 'expired';
+                const open = !b.linkStatus && left > 0;
                 return (
                 <motion.li key={b._id} layout="position" {...rowIn(i, gone)} className={`group relative flex items-center gap-3 p-3 ${gone ? 'grayscale' : ''}`}>
                   <Accent />
@@ -413,7 +432,7 @@ export default function WafidBookings() {
                   <div className="min-w-0 flex-1">
                     <p className="flex items-center gap-2 font-medium">
                       <span className="truncate">{nameOf(b)}</span>
-                      {!gone && <ActiveBadge />}
+                      {open && <ActiveBadge />}
                     </p>
                     <Center b={b} reading={reading === b._id} />
                     <p className="truncate text-xs text-base-content/60">
@@ -427,10 +446,10 @@ export default function WafidBookings() {
                     {admin && <p className="truncate text-xs text-base-content/50">by {b.createdBy?.name || 'Deleted user'}</p>}
                   </div>
                   {gone ? (
-                    <LinkTime left={left} />
+                    <LinkTime left={left} status={b.linkStatus} checking={checking(b)} />
                   ) : (
                     <>
-                      <LinkTime left={left} />
+                      <LinkTime left={left} status={b.linkStatus} checking={checking(b)} />
                       <CopyButton link={b.payLink} className="btn btn-ghost btn-sm" />
                       <a href={b.payLink} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-sm" aria-label="Open on Wafid">
                         <FaArrowUpRightFromSquare />

@@ -94,7 +94,7 @@ const bridgeWafid = `// MediDesk Wafid: passes the fill code's result to the ext
 window.addEventListener('message', function (e) {
   var r = e.source === window && e.data && e.data.mdWafidResult;
   if (!r) return;
-  try { chrome.runtime.sendMessage({ type: 'result', job: String(r.job || ''), ok: !!r.ok, msg: String(r.msg || ''), link: String(r.link || ''), center: String(r.center || '').slice(0, 200) }); } catch (x) {}
+  try { chrome.runtime.sendMessage({ type: 'result', job: String(r.job || ''), ok: !!r.ok, msg: String(r.msg || ''), link: String(r.link || ''), center: String(r.center || '').slice(0, 200), paid: !!r.paid }); } catch (x) {}
 });
 `;
 
@@ -219,7 +219,7 @@ chrome.tabs.onRemoved.addListener(function (tabId) {
 chrome.runtime.onMessage.addListener(function (m, sender) {
   var job = m && m.type === 'result' && sender.tab && jobs.get(sender.tab.id);
   if (!job || (m.job && m.job !== job.id)) return;
-  if (m.ok && payLink(m.link)) job.finish({ ok: true, link: payLink(m.link), center: String(m.center || '').slice(0, 200) });
+  if (m.ok && payLink(m.link)) job.finish({ ok: true, link: payLink(m.link), center: String(m.center || '').slice(0, 200), paid: !!m.paid });
   else if (!m.ok) job.finish({ ok: false, msg: m.msg || 'Wafid did not Link.' });
 });
 `;

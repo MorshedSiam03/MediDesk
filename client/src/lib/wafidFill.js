@@ -40,7 +40,7 @@ else if(bad){n.title='Click to close';n.style.cursor='pointer';n.onclick=functio
 /* After "Save and continue": Wafid's payment page gives the booking's link; back on the form means it was not saved */
 var S='mdWafidSent',sent=null;try{sent=JSON.parse(sessionStorage.getItem(S)||'null');}catch(e){}
 /* Saving in the background (from MediDesk, through the extension): tell it how it went */
-var rep=function(job,ok,msg,link,center){if(job)try{window.postMessage({mdWafidResult:{job:job,ok:!!ok,msg:msg||'',link:link||'',center:center||''}},location.origin);}catch(e){}};
+var rep=function(job,ok,msg,link,center,paid){if(job)try{window.postMessage({mdWafidResult:{job:job,ok:!!ok,msg:msg||'',link:link||'',center:center||'',paid:!!paid}},location.origin);}catch(e){}};
 /* The messages Wafid shows (red boxes, field errors), word for word, so MediDesk can show the same */
 var clean=function(e){return e.textContent.split(String.fromCharCode(10)).join(' ').split(String.fromCharCode(9)).join(' ').replace(/ +/g,' ').trim();};
 var errs=function(){var out=[],add=function(t){if(t&&out.indexOf(t)<0)out.push(t);};
@@ -101,8 +101,8 @@ if(location.hash.indexOf(H)===0){
  try{var b=location.hash.slice(H.length).replace(/-/g,'+').replace(/_/g,'/');d=JSON.parse(decodeURIComponent(escape(atob(b))));}catch(e){}
  history.replaceState(null,'',location.pathname+location.search);
 }
-/* MediDesk only wants the medical center of a pay link still open: read it and stop */
-if(d&&d.read){var lk=d.link||location.href;if(APPT.test(location.pathname)){await until(function(){return document.readyState==='complete'&&(!!ctr()||gone());},10000);var rc=ctr();rep(d.job,!!rc,rc?'':gone()?'The pay link has expired and was not paid: Wafid shows no medical center.':'No medical center on this page.',lk,rc);}else rep(d.job,0,'This pay link did not open its Wafid page.',lk);return;}
+/* MediDesk only wants a pay link's medical center: read it and stop. A paid link opens its slip (/slip/), so that says paid */
+if(d&&d.read){var lk=d.link||location.href;if(APPT.test(location.pathname)){await until(function(){return document.readyState==='complete'&&(!!ctr()||gone());},10000);var rc=ctr();rep(d.job,!!rc,rc?'':gone()?'The pay link has expired and was not paid: Wafid shows no medical center.':'No medical center on this page.',lk,rc,location.pathname.indexOf('/slip/')>=0);}else rep(d.job,0,'This pay link did not open its Wafid page.',lk);return;}
 if(!d&&AUTO)return;
 if(d&&d.tries)await w(1500*d.tries);
 await until(function(){return window.jQuery&&document.getElementById('id_passport');},10000);

@@ -115,7 +115,7 @@ router.get(
       filter.$or = [{ firstName: re }, { lastName: re }, { passportNumber: re }];
     }
     const [items, total, users] = await Promise.all([
-      WafidCandidate.find(filter, 'passportNumber firstName lastName gender visaType payLink linkedAt linkCountry linkCity linkTravel linkCenter createdAt updatedAt createdBy')
+      WafidCandidate.find(filter, 'passportNumber firstName lastName gender visaType payLink linkedAt linkCountry linkCity linkTravel linkCenter linkStatus createdAt updatedAt createdBy')
         .sort({ linkedAt: -1, updatedAt: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
@@ -153,6 +153,7 @@ router.put(
       set.linkCharge = null; // the credit "Create Pay Link" took is used
       // The medical center on the new link's pay page (else read later from the link)
       set.linkCenter = cleanCenter(req.body.linkCenter);
+      if (before?.payLink !== set.payLink) set.linkStatus = '';
       // Where the booking is for (the user's Settings when the link was made)
       const where = req.body.linkedFor || {};
       set.linkCountry = /^[A-Z]{2,3}$/.test(where.country) ? where.country : '';
@@ -168,19 +169,21 @@ router.put(
   })
 );
 
-// The medical center read from a pay link that is still open (the extension opens it and reads the page).
-// Only for the link the booking has now: { link, center }
+// The medical center read from a pay link (the extension opens it and reads the page; a paid link shows its slip).
+// Also what Wafid said of it: status 'complete' (its slip or center) or 'expired' (no center then).
+// Only for the link the booking has now: { link, center, status }
 router.put(
   '/bookings/:passport/center',
   asyncHandler(async (req, res) => {
     const passportNumber = cleanPassport(req.params.passport);
     const center = cleanCenter(req.body.center);
     const link = String(req.body.link || '').trim();
-    if (!center) throw new HttpError(400, 'No medical center was read');
+    const status = ['complete', 'expired'].includes(req.body.status) ? req.body.status : '';
+    if (!center && !status) throw new HttpError(400, 'No medical center was read');
     const filter = { ...ownFilter(req), passportNumber, payLink: link };
     if (!link || !(await WafidCandidate.exists(filter))) throw new HttpError(404, 'That pay link is not in the list');
-    await WafidCandidate.updateOne(filter, { $set: { linkCenter: center } });
-    res.json({ center });
+    await WafidCandidate.updateOne(filter, { $set: { ...(center ? { linkCenter: center } : {}), ...(status ? { linkStatus: status } : {}) } });
+    res.json({ center, status });
   })
 );
 
