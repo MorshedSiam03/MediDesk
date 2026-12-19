@@ -6,6 +6,7 @@ import { LazyMotion, MotionConfig } from 'framer-motion';
 
 const loadMotion = () => import('./lib/motionFeatures').then((r) => r.default);
 import { AuthProvider } from './context/AuthContext';
+import { TooltipProvider } from './components/ui/tooltip';
 import App from './App';
 import './index.css';
 
@@ -25,7 +26,10 @@ createRoot(document.getElementById('root')).render(
     <LazyMotion features={loadMotion} strict>
     <BrowserRouter>
       <AuthProvider>
-        <App />
+        {/* shadcn/ui tooltips share one provider (a short delay before they show) */}
+        <TooltipProvider delayDuration={300}>
+          <App />
+        </TooltipProvider>
         <Toaster
           position="top-right"
           toastOptions={{ duration: 3500, style: { background: 'var(--color-base-100)', color: 'var(--color-base-content)', border: '1px solid var(--color-base-300)' } }}

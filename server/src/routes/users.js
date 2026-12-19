@@ -1,6 +1,9 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
 import User, { ROLES } from '../models/User.js';
+import MigramsForm from '../models/MigramsForm.js';
+import MedicalReport from '../models/MedicalReport.js';
+import WafidCandidate from '../models/WafidCandidate.js';
 import { protect, adminOnly } from '../middleware/auth.js';
 import { asyncHandler, HttpError } from '../utils/helpers.js';
 import { checkPassword } from '../utils/password.js';
@@ -12,11 +15,31 @@ router.use(protect, adminOnly);
 
 const out = (u) => ({ _id: u._id, name: u.name, email: u.email, role: u.role, active: u.active, credits: u.credits || 0, modules: userModules(u), createdAt: u.createdAt });
 
+/** The 1st of this month, 00:00 in Bangladesh (UTC+6) */
+function monthStart(now = new Date()) {
+  const bd = new Date(now.getTime() + 6 * 3600_000);
+  return new Date(Date.UTC(bd.getUTCFullYear(), bd.getUTCMonth(), 1) - 6 * 3600_000);
+}
+
+/** { userId: count } of what each user made since `from` */
+async function countBy(Model, match) {
+  const rows = await Model.aggregate([{ $match: match }, { $group: { _id: '$createdBy', n: { $sum: 1 } } }]);
+  return Object.fromEntries(rows.filter((r) => r._id).map((r) => [String(r._id), r.n]));
+}
+
 router.get(
   '/',
   asyncHandler(async (_req, res) => {
-    const users = await User.find().sort({ createdAt: 1 }).lean();
-    res.json({ users: users.map(out), modules: MODULES });
+    const from = monthStart();
+    const [users, forms, reports, bookings] = await Promise.all([
+      User.find().sort({ createdAt: 1 }).lean(),
+      countBy(MigramsForm, { createdAt: { $gte: from } }),
+      countBy(MedicalReport, { createdAt: { $gte: from } }),
+      countBy(WafidCandidate, { linkedAt: { $gte: from }, payLink: { $gt: '' } }),
+    ]);
+    // month: what each user made this month (MiGRAMS forms, Malaysia reports, Wafid pay links)
+    const month = (id) => ({ forms: forms[id] || 0, reports: reports[id] || 0, bookings: bookings[id] || 0 });
+    res.json({ users: users.map((u) => ({ ...out(u), month: month(String(u._id)) })), modules: MODULES, monthFrom: from });
   })
 );
 

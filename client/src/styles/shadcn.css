@@ -1,0 +1,36 @@
+/*
+ * shadcn/ui on top of daisyUI. shadcn's colour names (background, muted, border, ring…) are made from the
+ * daisyUI theme, so its components follow MediDesk's colours and the dark theme by themselves.
+ * Only --color-* names are added: daisyUI already uses --border (the border width) and --color-primary etc.
+ * In the components, shadcn's "accent" hover is "muted" here (daisyUI's accent is a bright teal).
+ */
+@import "tw-animate-css";
+
+/* dark: follows MediDesk's own theme switch (<html data-theme="medidesk-dark">) */
+@custom-variant dark (&:where([data-theme=medidesk-dark], [data-theme=medidesk-dark] *));
+
+@theme inline {
+  --color-background: var(--color-base-100);
+  --color-foreground: var(--color-base-content);
+  --color-card: var(--color-base-100);
+  --color-card-foreground: var(--color-base-content);
+  --color-popover: var(--color-base-100);
+  --color-popover-foreground: var(--color-base-content);
+  --color-primary-foreground: var(--color-primary-content);
+  --color-secondary-foreground: var(--color-secondary-content);
+  --color-muted: var(--color-base-200);
+  --color-muted-foreground: color-mix(in oklab, var(--color-base-content) 62%, transparent);
+  --color-accent-foreground: var(--color-accent-content);
+  --color-destructive: var(--color-error);
+  --color-border: var(--color-base-300);
+  --color-input: var(--color-base-300);
+  --color-ring: var(--color-primary);
+}
+
+/* shadcn expects borders to be the border colour by default; only inside its own components */
+@layer base {
+  [data-slot],
+  [data-slot] * {
+    border-color: var(--color-border);
+  }
+}
