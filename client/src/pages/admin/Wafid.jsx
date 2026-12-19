@@ -861,6 +861,7 @@ export default function Wafid() {
       charged = false; // used: the link is here
       await api.put(`/wafid/candidates/${encodeURIComponent(passportNumber)}`, {
         payLink: r.link,
+        linkCenter: r.center || '', // the medical center on the pay page (extension 1.6+)
         linkedFor: { country: settings.country, city: settings.city, traveledCountry: settings.traveledCountry },
       }).catch(() => {});
     } catch (err) {

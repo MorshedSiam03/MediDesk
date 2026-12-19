@@ -3,11 +3,11 @@ import { AnimatePresence, m as motion } from 'framer-motion';
 import { DURATION, EASE } from '../../lib/motion';
 import { Link, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { FaMagnifyingGlass, FaCopy, FaCheck, FaArrowUpRightFromSquare, FaPlus, FaLink, FaHourglassHalf, FaLinkSlash } from 'react-icons/fa6';
+import { FaMagnifyingGlass, FaCopy, FaCheck, FaArrowUpRightFromSquare, FaPlus, FaLink, FaHourglassHalf, FaLinkSlash, FaHospital } from 'react-icons/fa6';
 import api, { errMsg } from '../../lib/api';
 import { fmtDate, fmtClock } from '../../lib/format';
 import { useAuth } from '../../context/AuthContext';
-import { cityName, travelName } from '../../lib/wafid';
+import { cityName, travelName, canReadCenter, readCenterInBackground } from '../../lib/wafid';
 import { PageHeader, Empty, Pagination } from '../../components/admin/ui';
 
 // Wafid's payment link works for 10 minutes; not paid by then, it expires
@@ -149,6 +149,36 @@ function Where({ b }) {
   return <>{[city, to].filter(Boolean).join(' · ')}</>;
 }
 
+/** A link still open: a green "Active" pill with a live dot */
+function ActiveBadge() {
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-[11px] font-semibold text-success" title="The pay link is open: it can be paid now">
+      <span className="relative flex size-1.5">
+        <span className="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-70 motion-reduce:hidden" />
+        <span className="relative inline-flex size-1.5 rounded-full bg-success" />
+      </span>
+      Active
+    </span>
+  );
+}
+
+/** The medical center Wafid gave the booking (under the name), or "reading" while the extension reads it */
+function Center({ b, reading }) {
+  if (b.linkCenter)
+    return (
+      <p className="mt-0.5 flex min-w-0 items-center gap-1 text-xs font-medium text-primary" title={b.linkCenter}>
+        <FaHospital className="size-3 shrink-0" /> <span className="truncate">{b.linkCenter}</span>
+      </p>
+    );
+  if (reading)
+    return (
+      <p className="mt-0.5 flex items-center gap-1.5 text-xs text-base-content/50">
+        <span className="loading loading-spinner loading-xs" /> Reading the medical center…
+      </p>
+    );
+  return null;
+}
+
 const nameOf = (b) => [b.firstName, b.lastName].filter((x) => x && x !== '.').join(' ') || '—';
 const when = (b) => b.linkedAt || b.updatedAt;
 
@@ -204,6 +234,26 @@ export default function WafidBookings() {
       alive = false;
     };
   }, [search, who, page]);
+
+  // A pay link still open whose medical center is not known yet: the extension (1.6+) opens it in a minimized
+  // window and reads it (nothing is pressed). One at a time, each link once while this page is open.
+  const tried = useRef(new Set());
+  const [reading, setReading] = useState('');
+  useEffect(() => {
+    if (!data?.items?.length || reading || !canReadCenter()) return;
+    const next = data.items.find((b) => !b.linkCenter && b.payLink && leftOf(b, now) > 0 && !tried.current.has(b.payLink));
+    if (!next) return;
+    tried.current.add(next.payLink);
+    setReading(next._id);
+    const job = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    readCenterInBackground(next.payLink, job)
+      .then(async (r) => {
+        if (!r.ok || !r.center) return;
+        await api.put(`/wafid/bookings/${encodeURIComponent(next.passportNumber)}/center`, { link: next.payLink, center: r.center }).catch(() => {});
+        setData((d) => d && { ...d, items: d.items.map((x) => (x._id === next._id ? { ...x, linkCenter: r.center } : x)) });
+      })
+      .finally(() => setReading(''));
+  }, [data, now, reading]);
 
   return (
     <div>
@@ -270,9 +320,13 @@ export default function WafidBookings() {
                     const gone = left <= 0;
                     return (
                     <motion.tr key={b._id} layout="position" {...rowIn(i, gone)} className={`group ${gone ? 'grayscale' : 'hover'}`}>
-                      <td className="relative font-medium">
+                      <td className="relative max-w-[18rem] font-medium">
                         <Accent />
-                        {nameOf(b)}
+                        <span className="flex items-center gap-2">
+                          <span className="truncate">{nameOf(b)}</span>
+                          {!gone && <ActiveBadge />}
+                        </span>
+                        <Center b={b} reading={reading === b._id} />
                       </td>
                       <td className="font-mono text-sm">{b.passportNumber}</td>
                       <td className="whitespace-nowrap text-sm font-medium">
@@ -329,7 +383,11 @@ export default function WafidBookings() {
                     <FaLink />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium">{nameOf(b)}</p>
+                    <p className="flex items-center gap-2 font-medium">
+                      <span className="truncate">{nameOf(b)}</span>
+                      {!gone && <ActiveBadge />}
+                    </p>
+                    <Center b={b} reading={reading === b._id} />
                     <p className="truncate text-xs text-base-content/60">
                       {b.passportNumber} · {fmtDate(when(b))}
                     </p>

@@ -76,7 +76,7 @@ router.get(
     const modules = Object.fromEntries(keys.map((k) => [k, { total: stats[k].total, today: stats[k].today, month: stats[k].month, lastSame: stats[k].lastSame }]));
 
     // The newest work of every module together
-    const pick = (kind) => (x) => ({ kind, id: x._id, name: x.name || [x.firstName, x.lastName].filter(Boolean).join(' '), passport: x.passportNumber, at: x.linkedAt || x.createdAt, by: x.createdBy?.name || '' });
+    const pick = (kind) => (x) => ({ kind, id: x._id, name: x.name || [x.firstName, x.lastName].filter(Boolean).join(' '), passport: x.passportNumber, at: x.linkedAt || x.createdAt, by: x.createdBy?.name || '', center: x.linkCenter || '' });
     const recentQ = [];
     if (keys.includes('forms')) recentQ.push(MigramsForm.find(own).sort({ createdAt: -1 }).limit(6).select('name passportNumber createdAt createdBy').populate('createdBy', 'name').lean().then((r) => r.map(pick('forms'))));
     if (keys.includes('reports')) recentQ.push(MedicalReport.find(own).sort({ createdAt: -1 }).limit(6).select('name passportNumber createdAt createdBy').populate('createdBy', 'name').lean().then((r) => r.map(pick('reports'))));
@@ -101,7 +101,7 @@ router.get(
           await WafidCandidate.find({ ...own, payLink: { $gt: '' }, linkedAt: { $gte: new Date(now.getTime() - 10 * 60e3) } })
             .sort({ linkedAt: -1 })
             .limit(6)
-            .select('firstName lastName passportNumber linkedAt createdBy')
+            .select('firstName lastName passportNumber linkedAt linkCenter createdBy')
             .populate('createdBy', 'name')
             .lean()
         ).map(pick('bookings'))

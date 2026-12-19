@@ -94,7 +94,7 @@ const bridgeWafid = `// MediDesk Wafid: passes the fill code's result to the ext
 window.addEventListener('message', function (e) {
   var r = e.source === window && e.data && e.data.mdWafidResult;
   if (!r) return;
-  try { chrome.runtime.sendMessage({ type: 'result', job: String(r.job || ''), ok: !!r.ok, msg: String(r.msg || ''), link: String(r.link || '') }); } catch (x) {}
+  try { chrome.runtime.sendMessage({ type: 'result', job: String(r.job || ''), ok: !!r.ok, msg: String(r.msg || ''), link: String(r.link || ''), center: String(r.center || '').slice(0, 200) }); } catch (x) {}
 });
 `;
 
@@ -183,6 +183,7 @@ chrome.runtime.onConnect.addListener(function (port) {
       if (job.done) return;
       job.done = true;
       clearTimeout(job.timer);
+      clearTimeout(job.wait);
       jobs.delete(tabId);
       pending.delete(tabId);
       send(r);
@@ -206,8 +207,9 @@ chrome.tabs.onUpdated.addListener(function (tabId, info, tab) {
     var p = pending.get(tabId);
     if (p && p.onReady) { var go = p.onReady; p.onReady = null; go(); }
   }
+  // On the pay page: the link is there. Wait a little for the fill code to read the medical center (1.6)
   var job = jobs.get(tabId), link = job && payLink(info.url || tab.url || '');
-  if (link) job.finish({ ok: true, link: link });
+  if (link && !job.payAt) { job.payAt = link; job.wait = setTimeout(function () { job.finish({ ok: true, link: link }); }, 12000); }
 });
 chrome.tabs.onRemoved.addListener(function (tabId) {
   if (warm && warm.tabId === tabId) dropWarm(false);
@@ -217,7 +219,7 @@ chrome.tabs.onRemoved.addListener(function (tabId) {
 chrome.runtime.onMessage.addListener(function (m, sender) {
   var job = m && m.type === 'result' && sender.tab && jobs.get(sender.tab.id);
   if (!job || (m.job && m.job !== job.id)) return;
-  if (m.ok && payLink(m.link)) job.finish({ ok: true, link: payLink(m.link) });
+  if (m.ok && payLink(m.link)) job.finish({ ok: true, link: payLink(m.link), center: String(m.center || '').slice(0, 200) });
   else if (!m.ok) job.finish({ ok: false, msg: m.msg || 'Wafid did not Link.' });
 });
 `;

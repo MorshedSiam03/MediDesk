@@ -15,6 +15,8 @@ router.use(protect, needModule('wafid'));
 
 const FIELDS = ['firstName', 'lastName', 'dateOfBirth', 'gender', 'maritalStatus', 'passportIssueDate', 'passportIssuePlace', 'passportExpiryDate', 'nationalId', 'profession', 'visaType', 'payLink'];
 const cleanPassport = (v) => String(v || '').replace(/\s/g, '').toUpperCase().slice(0, 20);
+// A medical center's name as read from Wafid's page: one line, no markup, at most 200 letters
+const cleanCenter = (v) => String(v ?? '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 200);
 
 // A candidate saved here before (Wafid keeps its own details: names are the passport's Surname / Given names,
 // never taken from MiGRAMS forms or reports)
@@ -113,7 +115,7 @@ router.get(
       filter.$or = [{ firstName: re }, { lastName: re }, { passportNumber: re }];
     }
     const [items, total, users] = await Promise.all([
-      WafidCandidate.find(filter, 'passportNumber firstName lastName gender visaType payLink linkedAt linkCountry linkCity linkTravel createdAt updatedAt createdBy')
+      WafidCandidate.find(filter, 'passportNumber firstName lastName gender visaType payLink linkedAt linkCountry linkCity linkTravel linkCenter createdAt updatedAt createdBy')
         .sort({ linkedAt: -1, updatedAt: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
@@ -149,6 +151,8 @@ router.put(
       const before = await WafidCandidate.findOne({ createdBy: req.user._id, passportNumber }, 'payLink').lean();
       if (before?.payLink !== set.payLink) set.linkedAt = new Date();
       set.linkCharge = null; // the credit "Create Pay Link" took is used
+      // The medical center on the new link's pay page (else read later from the link)
+      set.linkCenter = cleanCenter(req.body.linkCenter);
       // Where the booking is for (the user's Settings when the link was made)
       const where = req.body.linkedFor || {};
       set.linkCountry = /^[A-Z]{2,3}$/.test(where.country) ? where.country : '';
@@ -161,6 +165,22 @@ router.put(
       { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
     ).lean();
     res.json({ candidate });
+  })
+);
+
+// The medical center read from a pay link that is still open (the extension opens it and reads the page).
+// Only for the link the booking has now: { link, center }
+router.put(
+  '/bookings/:passport/center',
+  asyncHandler(async (req, res) => {
+    const passportNumber = cleanPassport(req.params.passport);
+    const center = cleanCenter(req.body.center);
+    const link = String(req.body.link || '').trim();
+    if (!center) throw new HttpError(400, 'No medical center was read');
+    const filter = { ...ownFilter(req), passportNumber, payLink: link };
+    if (!link || !(await WafidCandidate.exists(filter))) throw new HttpError(404, 'That pay link is not in the list');
+    await WafidCandidate.updateOne(filter, { $set: { linkCenter: center } });
+    res.json({ center });
   })
 );
 

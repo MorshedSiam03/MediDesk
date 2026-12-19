@@ -131,7 +131,7 @@ export const wafidLink = (c, s, submit, job) =>
 
 /** The extension's version, if it is installed (it marks MediDesk's pages); background saving needs 1.4 or later */
 export const wafidExtVersion = () => (typeof document === 'undefined' ? '' : document.documentElement.getAttribute('data-md-wafid-ext') || '');
-export const WAFID_EXT_VERSION = '1.5.0';
+export const WAFID_EXT_VERSION = '1.6.0';
 export const canSaveInBackground = () => {
   const [a, b] = wafidExtVersion().split('.').map(Number);
   return a > 1 || (a === 1 && b >= 4);
@@ -163,7 +163,7 @@ export function saveOnWafidInBackground(url, job) {
       const m = e.source === window && e.data && e.data.mdWafidDone;
       if (!m || m.job !== job) return;
       if (m.type === 'started') started = true;
-      else done({ ok: !!m.ok, link: m.link || '', msg: m.msg || '' });
+      else done({ ok: !!m.ok, link: m.link || '', msg: m.msg || '', center: String(m.center || '') });
     };
     const noStart = setTimeout(() => {
       if (!started) done({ ok: false, msg: 'The extension did not answer. Press reload on it in chrome://extensions, then try again.' });
@@ -172,6 +172,21 @@ export function saveOnWafidInBackground(url, job) {
     window.addEventListener('message', onMsg);
     window.postMessage({ mdWafidJob: { job, url } }, window.location.origin);
   });
+}
+
+/** The extension can read a pay link's medical center (1.6 or later) */
+export const canReadCenter = () => {
+  const [a, b] = wafidExtVersion().split('.').map(Number);
+  return a > 1 || (a === 1 && b >= 6);
+};
+
+/**
+ * Opens a pay link that is still open in a minimized window (through the extension) and reads the medical
+ * center Wafid gave the booking. Nothing is pressed or sent. Resolves with { ok, center } or { ok: false, msg }.
+ */
+export function readCenterInBackground(payLink, job) {
+  const url = String(payLink).split('#')[0] + HASH_TAG + toHash({ read: 1, job, src: window.location.origin });
+  return saveOnWafidInBackground(url, job);
 }
 
 // The bookmark loads the newest fill code from the MediDesk site it was dragged from (public/wafid-fill-bm.js),

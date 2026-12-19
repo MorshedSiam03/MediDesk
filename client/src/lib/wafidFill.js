@@ -40,7 +40,7 @@ else if(bad){n.title='Click to close';n.style.cursor='pointer';n.onclick=functio
 /* After "Save and continue": Wafid's payment page gives the booking's link; back on the form means it was not saved */
 var S='mdWafidSent',sent=null;try{sent=JSON.parse(sessionStorage.getItem(S)||'null');}catch(e){}
 /* Saving in the background (from MediDesk, through the extension): tell it how it went */
-var rep=function(job,ok,msg,link){if(job)try{window.postMessage({mdWafidResult:{job:job,ok:!!ok,msg:msg||'',link:link||''}},location.origin);}catch(e){}};
+var rep=function(job,ok,msg,link,center){if(job)try{window.postMessage({mdWafidResult:{job:job,ok:!!ok,msg:msg||'',link:link||'',center:center||''}},location.origin);}catch(e){}};
 /* The messages Wafid shows (red boxes, field errors), word for word, so MediDesk can show the same */
 var clean=function(e){return e.textContent.split(String.fromCharCode(10)).join(' ').split(String.fromCharCode(9)).join(' ').replace(/ +/g,' ').trim();};
 var errs=function(){var out=[],add=function(t){if(t&&out.indexOf(t)<0)out.push(t);};
@@ -71,9 +71,20 @@ var why=function(sent){var out=[],nav=performance.getEntriesByType&&performance.
  else if(empty.length)out.push('Wafid returned the form, but these fields came back empty: '+empty.map(lab).join(', ')+'.');
  else if(!out.length)out.push('Wafid returned the form with the details as sent and no message (HTTP '+(st||200)+').');
  return out;};
+/* The medical center Wafid gave the booking, as its pay page shows it: a "Medical center" label and the
+   text beside it (or "Medical center: name" in one line). Empty if the page has none */
+var ctr=function(){var re=/^(assigned |your )?medical cent(er|re)( name)?[ :]*$/i,got='',skip='header,nav,footer,#medidesk-note';
+ var els=document.querySelectorAll('th,td,dt,dd,label,span,strong,b,p,div,li,h3,h4,h5,h6');
+ for(var i=0;i<els.length&&!got;i++){var e=els[i];if(e.closest(skip))continue;var t=clean(e);if(!t||t.length>40||!re.test(t))continue;
+  var n=e.nextElementSibling;while(n&&!clean(n))n=n.nextElementSibling;
+  if(n&&clean(n).length<=200){got=clean(n);break;}
+  var p=e.parentElement,v=p?clean(p).slice(t.length).replace(/^[ :]+/,''):'';if(v&&v.length<=200)got=v;}
+ if(!got)for(var j=0;j<els.length;j++){var f=els[j];if(f.children.length>3||f.closest(skip))continue;var m=/medical cent(?:er|re)[ ]*:[ ]*(.{3,150})/i.exec(clean(f));if(m){got=m[1];break;}}
+ return got.replace(/ +/g,' ').trim().slice(0,200);};
+var PAYPAGE=new RegExp('/appointment/[^/]+/pay/?$');
 var again=null;
 if(sent&&location.hash.indexOf(H)!==0){sessionStorage.removeItem(S);
- if(new RegExp('/appointment/[^/]+/pay/?$').test(location.pathname)){note(sent.name+' is saved on Wafid. Payment link:',0,location.href);rep(sent.job,1,'',location.href);}
+ if(PAYPAGE.test(location.pathname)){await until(function(){return !!ctr();},6000);var cn=ctr();note(sent.name+' is saved on Wafid'+(cn?' ('+cn+')':'')+'. Payment link:',0,location.href);rep(sent.job,1,'',location.href,cn);}
  else{await until(function(){return document.readyState==='complete';},5000);await w(600);var er=errs();if(!er.length)er=why(sent);
   /* Wafid refused only its reCAPTCHA check: fill the form again and save once more (twice at most) */
   if(sent.d&&(sent.d.tries||0)<2&&er.length&&er.every(function(t){return new RegExp('captcha','i').test(t);})){again=sent.d;again.tries=(again.tries||0)+1;note('Wafid security check failed, trying again ('+again.tries+')...');}
@@ -84,6 +95,8 @@ if(location.hash.indexOf(H)===0){
  try{var b=location.hash.slice(H.length).replace(/-/g,'+').replace(/_/g,'/');d=JSON.parse(decodeURIComponent(escape(atob(b))));}catch(e){}
  history.replaceState(null,'',location.pathname+location.search);
 }
+/* MediDesk only wants the medical center of a pay link still open: read it and stop */
+if(d&&d.read){if(PAYPAGE.test(location.pathname)){await until(function(){return document.readyState==='complete'&&!!ctr();},10000);var rc=ctr();rep(d.job,!!rc,rc?'':'No medical center on this page.',location.href,rc);}else rep(d.job,0,'This pay link did not open its pay page (it may have expired).');return;}
 if(!d&&AUTO)return;
 if(d&&d.tries)await w(1500*d.tries);
 await until(function(){return window.jQuery&&document.getElementById('id_passport');},10000);

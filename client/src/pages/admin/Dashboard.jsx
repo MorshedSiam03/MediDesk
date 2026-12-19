@@ -365,6 +365,7 @@ function LiveLinks({ live, serverNow }) {
                       <p className="truncate text-sm font-semibold">{r.name || r.passport}</p>
                       <p className="truncate text-xs text-base-content/55">
                         <span className="font-mono">{r.passport}</span>
+                        {r.center && ` · ${r.center}`}
                         {r.by && ` · ${r.by}`}
                       </p>
                     </div>
