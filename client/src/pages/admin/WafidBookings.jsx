@@ -53,6 +53,13 @@ function TimeLeft({ left }) {
  */
 function LinkTime({ left, status, checking }) {
   const state = status || (left > 0 ? 'live' : checking ? 'checking' : 'unknown');
+  return <StateBadge state={state} left={left} />;
+}
+
+/** A link's state as the list shows it: what Wafid said, else its medical center once past its time (Complete) */
+const stateOf = (b, left) => b.linkStatus || (left <= 0 && b.linkCenter ? 'complete' : '');
+
+function StateBadge({ state, left }) {
   return (
     <AnimatePresence mode="wait" initial={false}>
       <motion.span
@@ -275,6 +282,7 @@ export default function WafidBookings() {
   const tried = useRef(new Set());
   const [reading, setReading] = useState('');
   const phase = (b) => `${b.payLink}|${leftOf(b, now) > 0 ? 'open' : 'past'}`;
+  // (a past link with a center shows Complete meanwhile; Wafid saying "expired" turns it to Expired)
   const toCheck = (b) => !!b.payLink && !b.linkStatus && (leftOf(b, now) > 0 ? !b.linkCenter : true);
   const checking = (b) => canReadCenter() && (reading === b._id || (toCheck(b) && !tried.current.has(phase(b))));
   useEffect(() => {
@@ -362,8 +370,9 @@ export default function WafidBookings() {
                   <AnimatePresence initial={true}>
                   {data.items.map((b, i) => {
                     const left = leftOf(b, now);
-                    const gone = b.linkStatus === 'expired';
-                    const open = !b.linkStatus && left > 0;
+                    const status = stateOf(b, left);
+                    const gone = status === 'expired';
+                    const open = !status && left > 0;
                     return (
                     <motion.tr key={b._id} layout="position" {...rowIn(i, gone)} className={`group ${gone ? 'grayscale' : 'hover'}`}>
                       <td className="relative max-w-[18rem] font-medium">
@@ -396,7 +405,7 @@ export default function WafidBookings() {
                         )}
                       </td>
                       <td>
-                        <LinkTime left={left} status={b.linkStatus} checking={checking(b)} />
+                        <LinkTime left={left} status={status} checking={checking(b)} />
                       </td>
                       {admin && (
                         <td className="text-sm">
@@ -421,8 +430,9 @@ export default function WafidBookings() {
               <AnimatePresence initial={true}>
               {data.items.map((b, i) => {
                 const left = leftOf(b, now);
-                const gone = b.linkStatus === 'expired';
-                const open = !b.linkStatus && left > 0;
+                const status = stateOf(b, left);
+                const gone = status === 'expired';
+                const open = !status && left > 0;
                 return (
                 <motion.li key={b._id} layout="position" {...rowIn(i, gone)} className={`group relative flex items-center gap-3 p-3 ${gone ? 'grayscale' : ''}`}>
                   <Accent />
@@ -446,10 +456,10 @@ export default function WafidBookings() {
                     {admin && <p className="truncate text-xs text-base-content/50">by {b.createdBy?.name || 'Deleted user'}</p>}
                   </div>
                   {gone ? (
-                    <LinkTime left={left} status={b.linkStatus} checking={checking(b)} />
+                    <LinkTime left={left} status={status} checking={checking(b)} />
                   ) : (
                     <>
-                      <LinkTime left={left} status={b.linkStatus} checking={checking(b)} />
+                      <LinkTime left={left} status={status} checking={checking(b)} />
                       <CopyButton link={b.payLink} className="btn btn-ghost btn-sm" />
                       <a href={b.payLink} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-sm" aria-label="Open on Wafid">
                         <FaArrowUpRightFromSquare />
