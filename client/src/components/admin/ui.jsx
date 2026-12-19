@@ -139,11 +139,20 @@ export function AnimatedModal({ open, onClose, title, children, wide = false }) 
                 style={{ borderRadius: 16 }}
                 transition={{ layout: reduce ? NONE : MORPH }}
               >
+                {/* ✕ belongs to the box itself (not the content below, which a size change moves on its own), so it
+                    stays in the box's corner while the box changes size; layout keeps it from being stretched */}
+                <motion.button
+                  type="button"
+                  layout="position"
+                  transition={{ layout: reduce ? NONE : MORPH }}
+                  onClick={close}
+                  className="btn btn-circle btn-ghost btn-sm absolute right-3 top-3 z-10"
+                  aria-label="Close"
+                >
+                  ✕
+                </motion.button>
                 {/* only moves with the box, never stretched by its size change */}
                 <motion.div layout="position" transition={{ layout: reduce ? NONE : MORPH }}>
-                  <button type="button" onClick={close} className="btn btn-circle btn-ghost btn-sm absolute right-3 top-3 z-10" aria-label="Close">
-                    ✕
-                  </button>
                   {title && <h3 className="mb-4 font-display text-lg font-bold">{title}</h3>}
                   {children}
                 </motion.div>
