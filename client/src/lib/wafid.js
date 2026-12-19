@@ -131,7 +131,7 @@ export const wafidLink = (c, s, submit, job) =>
 
 /** The extension's version, if it is installed (it marks MediDesk's pages); background saving needs 1.4 or later */
 export const wafidExtVersion = () => (typeof document === 'undefined' ? '' : document.documentElement.getAttribute('data-md-wafid-ext') || '');
-export const WAFID_EXT_VERSION = '1.6.0';
+export const WAFID_EXT_VERSION = '1.6.1';
 export const canSaveInBackground = () => {
   const [a, b] = wafidExtVersion().split('.').map(Number);
   return a > 1 || (a === 1 && b >= 4);
