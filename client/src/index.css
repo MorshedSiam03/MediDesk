@@ -278,8 +278,9 @@ a, button, [role='button'], summary, label { -webkit-tap-highlight-color: transp
 /* The zoom layer: a plain flex child of the dialog; only framer-motion sets its transform */
 .anim-modal-zoom { position: relative; display: flex; justify-content: center; width: 100%; pointer-events: none; will-change: transform, opacity; transform: translateZ(0); backface-visibility: hidden; }
 .anim-modal-zoom > * { pointer-events: auto; }
-/* The box keeps daisyUI's modal-box look, but framer moves it: daisyUI's own slide and scale are turned off */
-.anim-modal-box { position: relative; max-height: calc(100vh - 5em); grid-row-start: auto; grid-column-start: auto; translate: none !important; scale: none !important; transition: none !important; box-shadow: 0 12px 32px -12px rgb(0 0 0 / 0.35); }
+/* The box keeps daisyUI's modal-box look. daisyUI's own slide, scale and opacity (0 until its own .modal
+   opens) are turned off: the zoom wrapper around the box does the zoom and the fade */
+.anim-modal-box { position: relative; max-height: calc(100vh - 5em); grid-row-start: auto; grid-column-start: auto; translate: none !important; scale: none !important; opacity: 1 !important; transition: none !important; box-shadow: 0 12px 32px -12px rgb(0 0 0 / 0.35); }
 /* Page behind does not scroll while a modal is open */
 :root:has(.anim-modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 
