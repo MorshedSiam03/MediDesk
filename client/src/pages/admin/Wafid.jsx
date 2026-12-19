@@ -29,6 +29,7 @@ import api, { errMsg } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { hasCredit, isAdmin, NO_COINS } from '../../lib/roles';
 import { AnimatedModal } from '../../components/admin/ui';
+import confetti from '../../lib/confetti';
 import { Cap } from '../../components/admin/FormBits';
 import SegmentedToggle from '../../components/admin/SegmentedToggle';
 import { DownloadButton, NextButton, PayLinkButton, PayLinkBox } from '../../components/admin/WafidButtons';
@@ -513,9 +514,8 @@ function FillProgress({ pct }) {
     last.current = pct;
     if (pct !== 100 || before === null || before === 100) return;
     // Just reached 100%: a light confetti burst from the bar (none for people who turned on "reduce motion")
-    import('canvas-confetti').then(({ default: confetti }) => {
-      const r = ref.current?.getBoundingClientRect();
-      if (!r) return;
+    const r = ref.current?.getBoundingClientRect();
+    if (r)
       confetti({
         particleCount: 60,
         spread: 70,
@@ -527,7 +527,6 @@ function FillProgress({ pct }) {
         colors: ['#22d3ee', '#14b8a6', '#22c55e', '#facc15', '#0e7490'],
         disableForReducedMotion: true,
       });
-    });
   }, [pct]);
   const color = pct >= 100 ? 'bg-success' : pct >= 50 ? 'bg-warning' : 'bg-error';
   const text = pct >= 100 ? 'text-success' : pct >= 50 ? 'text-warning' : 'text-error';

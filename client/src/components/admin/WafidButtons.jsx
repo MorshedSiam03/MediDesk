@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, m as motion, useAnimationControls, useReducedMotion } from 'framer-motion';
 import { FaCheck, FaCopy, FaDownload, FaExpand, FaLink, FaRotateLeft, FaRotateRight, FaCircleCheck } from 'react-icons/fa6';
 import { DURATION, EASE } from '../../lib/motion';
+import confetti from '../../lib/confetti';
 
 /*
  * The Wafid page's animated buttons. They only animate: what a click does comes from the page, unchanged.
@@ -91,14 +92,12 @@ function DrawnCheck({ reduce }) {
 
 /** A small burst of confetti from both sides of an element (none with "reduce motion") */
 function burstFrom(el) {
-  import('canvas-confetti').then(({ default: confetti }) => {
-    const r = el?.getBoundingClientRect();
-    if (!r) return;
-    const y = (r.top + r.height / 2) / window.innerHeight;
-    const common = { particleCount: 22, spread: 55, startVelocity: 24, ticks: 110, scalar: 0.7, gravity: 1.1, colors: ['#22c55e', '#22d3ee', '#14b8a6', '#facc15'], disableForReducedMotion: true };
-    confetti({ ...common, angle: 135, origin: { x: r.left / window.innerWidth, y } });
-    confetti({ ...common, angle: 45, origin: { x: r.right / window.innerWidth, y } });
-  });
+  const r = el?.getBoundingClientRect();
+  if (!r) return;
+  const y = (r.top + r.height / 2) / window.innerHeight;
+  const common = { particleCount: 22, spread: 55, startVelocity: 24, ticks: 110, scalar: 0.7, gravity: 1.1, colors: ['#22c55e', '#22d3ee', '#14b8a6', '#facc15'], disableForReducedMotion: true };
+  confetti({ ...common, angle: 135, origin: { x: r.left / window.innerWidth, y } });
+  confetti({ ...common, angle: 45, origin: { x: r.right / window.innerWidth, y } });
 }
 
 const LABEL = { lock: 'Create Pay Link', ready: 'Create Pay Link', loading: 'Creating link...', ok: 'Link created!', fail: 'Failed, try again' };
