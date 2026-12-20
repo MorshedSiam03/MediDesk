@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { Router } from 'express';
 import WafidCandidate from '../models/WafidCandidate.js';
 import { protect, ownFilter } from '../middleware/auth.js';
@@ -13,7 +14,7 @@ import { wafidAiEnabled, readWafidPassport, readWafidPassportStrong } from '../u
 const router = Router();
 router.use(protect, needModule('wafid'));
 
-const FIELDS = ['firstName', 'lastName', 'dateOfBirth', 'gender', 'maritalStatus', 'passportIssueDate', 'passportIssuePlace', 'passportExpiryDate', 'nationalId', 'profession', 'visaType', 'payLink'];
+const FIELDS = ['firstName', 'lastName', 'dateOfBirth', 'gender', 'maritalStatus', 'passportIssueDate', 'passportIssuePlace', 'passportExpiryDate', 'nationalId', 'profession', 'visaType', 'payLink', 'reference'];
 const cleanPassport = (v) => String(v || '').replace(/\s/g, '').toUpperCase().slice(0, 20);
 // Wafid's pay link is open this long; not paid by then, it expires
 const LINK_LIFE_MS = 10 * 60 * 1000;
@@ -118,7 +119,7 @@ router.get(
       filter.$or = [{ firstName: re }, { lastName: re }, { passportNumber: re }];
     }
     const [items, total, users] = await Promise.all([
-      WafidCandidate.find(filter, 'passportNumber firstName lastName gender visaType payLink linkedAt linkCountry linkCity linkTravel linkCenter linkStatus linkCheckedAt createdAt updatedAt createdBy')
+      WafidCandidate.find(filter, 'passportNumber firstName lastName gender visaType payLink linkedAt linkCountry linkCity linkTravel linkCenter linkStatus linkCheckedAt reference createdAt updatedAt createdBy')
         .sort({ linkedAt: -1, updatedAt: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
@@ -193,6 +194,18 @@ router.put(
       $set: { ...(center ? { linkCenter: center } : {}), ...(status ? { linkStatus: status, linkCheckedAt: new Date() } : {}) },
     });
     res.json({ center, status });
+  })
+);
+
+// A booking's reference (who sent the candidate), changed from the list: { reference } ('' takes it off)
+router.put(
+  '/bookings/:id/reference',
+  asyncHandler(async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) throw new HttpError(404, 'That booking is not in the list');
+    const reference = String(req.body.reference ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    const r = await WafidCandidate.updateOne({ ...ownFilter(req), _id: req.params.id }, { $set: { reference } });
+    if (!r.matchedCount) throw new HttpError(404, 'That booking is not in the list');
+    res.json({ reference });
   })
 );
 

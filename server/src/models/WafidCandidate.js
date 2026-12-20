@@ -17,6 +17,8 @@ const wafidCandidateSchema = new mongoose.Schema(
     passportIssuePlace: text(50),
     passportExpiryDate: date,
     nationalId: text(50),
+    // Who sent the candidate (an agent's name), if given: goes on the copied booking details
+    reference: { type: String, trim: true, maxlength: 80, default: '' }, // as typed (not upper case)
     // Wafid's profession id (76 Worker, 59 House Maid); empty = by gender
     profession: { type: String, trim: true, match: [/^(\d{1,4})?$/, 'Choose a profession'], default: '' },
     // Wafid's visa type (wv Work, fv Family, sv Study, hu Hajj & Umrah work)

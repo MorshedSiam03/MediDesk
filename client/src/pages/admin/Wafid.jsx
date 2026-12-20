@@ -79,6 +79,7 @@ const EMPTY = {
   passportIssuePlace: '',
   passportExpiryDate: '',
   nationalId: '',
+  reference: '', // who sent the candidate (optional): goes on the copied booking details
 };
 // What the passport scan can read (the rest is suggested or comes from the settings)
 const SENSITIVE = ['passportNumber', 'lastName', 'firstName'];
@@ -998,6 +999,10 @@ export default function Wafid() {
             </option>
           ))}
         </select>
+      </Field>],
+    [null, null,
+      <Field key="ref" name="reference" label="Reference (optional)" hint="Who sent this candidate, e.g. an agent: it goes on the copied booking details">
+        <input className="input w-full" value={c.reference || ''} onChange={(e) => set('reference')(e.target.value)} maxLength={80} placeholder="e.g. Morshed" />
       </Field>],
   ];
 

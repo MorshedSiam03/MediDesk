@@ -3,7 +3,7 @@ import { AnimatePresence, m as motion } from 'framer-motion';
 import { DURATION, EASE } from '../../lib/motion';
 import { Link, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { FaMagnifyingGlass, FaCopy, FaCheck, FaArrowUpRightFromSquare, FaPlus, FaLink, FaHourglassHalf, FaLinkSlash, FaHospital, FaCircleCheck, FaRotateRight } from 'react-icons/fa6';
+import { FaMagnifyingGlass, FaCopy, FaCheck, FaArrowUpRightFromSquare, FaPlus, FaLink, FaHourglassHalf, FaLinkSlash, FaHospital, FaCircleCheck, FaRotateRight, FaClipboardList, FaPen, FaUserTag } from 'react-icons/fa6';
 import api, { errMsg } from '../../lib/api';
 import { fmtDate, fmtClock } from '../../lib/format';
 import { useAuth } from '../../context/AuthContext';
@@ -93,22 +93,22 @@ function StateBadge({ state, left }) {
 }
 
 /** Copy the link: the icon turns to ✓ with "Copied!" above it for 1.5 seconds */
-function CopyButton({ link, className = 'btn btn-ghost btn-xs' }) {
+function CopyButton({ text, label = 'Copy link', Icon = FaCopy, className = 'btn btn-ghost btn-xs' }) {
   const [done, setDone] = useState(false);
   const timer = useRef(null);
   useEffect(() => () => clearTimeout(timer.current), []);
   const copy = () =>
-    navigator.clipboard.writeText(link).then(
+    navigator.clipboard.writeText(text).then(
       () => {
         setDone(true);
         clearTimeout(timer.current);
         timer.current = setTimeout(() => setDone(false), 1500);
       },
-      () => window.prompt('Copy the link:', link)
+      () => window.prompt(`${label}:`, text)
     );
   return (
-    <span className={`tooltip tooltip-top ${done ? 'tooltip-open tooltip-success' : ''}`} data-tip={done ? 'Copied!' : 'Copy link'}>
-      <button type="button" className={`${className} ${done ? 'text-success' : ''}`} onClick={copy} aria-label={done ? 'Copied' : 'Copy link'}>
+    <span className={`tooltip tooltip-top ${done ? 'tooltip-open tooltip-success' : ''}`} data-tip={done ? 'Copied!' : label}>
+      <button type="button" className={`${className} ${done ? 'text-success' : ''}`} onClick={copy} aria-label={done ? 'Copied' : label}>
         <AnimatePresence mode="wait" initial={false}>
           <motion.span
             key={done ? 'ok' : 'copy'}
@@ -118,11 +118,70 @@ function CopyButton({ link, className = 'btn btn-ghost btn-xs' }) {
             exit={{ opacity: 0, scale: 0.6 }}
             transition={{ duration: DURATION.fast, ease: EASE }}
           >
-            {done ? <FaCheck /> : <FaCopy />}
+            {done ? <FaCheck /> : <Icon />}
           </motion.span>
         </AnimatePresence>
       </button>
     </span>
+  );
+}
+
+/** The booking's details to paste (WhatsApp etc.): no Medical Center / Reference line when not known */
+const detailsOf = (b) =>
+  [
+    `Applicant: ${nameOf(b)}`,
+    `Passport: ${b.passportNumber}`,
+    b.linkCenter && `Medical Center: ${b.linkCenter}`,
+    `Payment Link: ${b.payLink}`,
+    b.reference && `Reference: ${b.reference}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+/** Under the name: the reference (who sent the candidate), changed in place; "+ Reference" when there is none */
+function RefLine({ b, onSave }) {
+  const [edit, setEdit] = useState(false);
+  const [val, setVal] = useState('');
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    const v = val.replace(/\s+/g, ' ').trim();
+    if (v === (b.reference || '')) return setEdit(false);
+    setBusy(true);
+    try {
+      await onSave(v);
+      setEdit(false);
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (edit)
+    return (
+      <input
+        autoFocus
+        className="input input-xs mt-1 w-full max-w-[14rem]"
+        value={val}
+        maxLength={80}
+        placeholder="Reference, e.g. Morshed"
+        disabled={busy}
+        onChange={(e) => setVal(e.target.value)}
+        onKeyDown={(e) => (e.key === 'Enter' ? save() : e.key === 'Escape' && setEdit(false))}
+        onBlur={save}
+        aria-label="Reference"
+      />
+    );
+  return (
+    <button
+      type="button"
+      className={`group/ref mt-0.5 flex min-w-0 max-w-full items-center gap-1 text-xs ${b.reference ? 'text-base-content/70' : 'text-base-content/40 hover:text-primary'}`}
+      onClick={() => (setVal(b.reference || ''), setEdit(true))}
+      title={b.reference ? 'Change the reference' : 'Add who sent this candidate'}
+    >
+      <FaUserTag className="size-3 shrink-0" />
+      <span className="truncate">{b.reference ? `Ref: ${b.reference}` : '+ Reference'}</span>
+      {b.reference && <FaPen className="size-2.5 shrink-0 opacity-0 transition group-hover/ref:opacity-100" />}
+    </button>
   );
 }
 
@@ -289,37 +348,64 @@ export default function WafidBookings() {
     };
   }, [search, who, page, tick]);
 
-  // The row's reload button: the extension (1.6+) opens the pay link in a minimized window and reads it
-  // (nothing is pressed or sent). Its slip → Complete (paid); past 10 minutes and Wafid says "This payment
-  // session has expired" → Expired; still open and not paid → stays as it is. Saved on the server.
-  // Nothing is opened by itself: one check at a time, when the person asks.
+  // Checking a link: the extension (1.6+) opens the pay link in a minimized window and reads it (nothing is
+  // pressed or sent). Its slip → Complete (paid); past 10 minutes and Wafid says "This payment session has
+  // expired" → Expired; still open and not paid → stays open. Saved on the server. One check at a time.
+  //  - by itself (auto): while a link is in its 10 minutes and not Complete, about once a minute while this
+  //    page is open; it stops once the link is Complete or its 10 minutes are over (then it is Expired)
+  //  - the row's reload button: any time
   const [reading, setReading] = useState('');
-  const check = async (b) => {
+  const [auto, setAuto] = useState(false); // the check running started by itself (no Checking badge, no notes)
+  const lastCheck = useRef(new Map()); // pay link -> when it was last checked (auto checks)
+  const check = async (b, { silent = false } = {}) => {
     if (reading) return;
-    if (!canReadCenter()) return toast.error('Install the MediDesk Wafid extension (1.6 or later) to check a link');
+    if (!canReadCenter()) return silent || toast.error('Install the MediDesk Wafid extension (1.6 or later) to check a link');
     const who = nameOf(b) !== '—' ? nameOf(b) : b.passportNumber;
     const past = leftOf(b, now) <= 0;
+    lastCheck.current.set(b.payLink, Date.now());
+    setAuto(silent);
     setReading(b._id);
     try {
       const job = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
       const r = await readCenterInBackground(b.payLink, job);
       const center = r.ok ? r.center || '' : '';
       const status = r.paid || (past && center) ? 'complete' : past && !r.ok && /has expired/i.test(r.msg || '') ? 'expired' : '';
-      if (center || status) {
+      if ((center && center !== b.linkCenter) || status) {
         const saved = await api
           .put(`/wafid/bookings/${encodeURIComponent(b.passportNumber)}/center`, { link: b.payLink, center, status })
-          .then(() => true, (e) => (toast.error(errMsg(e)), false));
+          .then(() => true, (e) => (silent || toast.error(errMsg(e)), false));
         if (!saved) return;
         const at = new Date().toISOString();
         setData((d) => d && { ...d, items: d.items.map((x) => (x._id === b._id ? { ...x, linkCenter: center || x.linkCenter, linkStatus: status || x.linkStatus, linkCheckedAt: status ? at : x.linkCheckedAt } : x)) });
       }
       if (status === 'complete') toast.success(`${who}: Complete${center ? ` · ${center}` : ''}`);
+      else if (silent) return;
       else if (status === 'expired') toast(`${who}: Expired — Wafid says the payment session has expired`, { icon: '⌛' });
       else if (!past) toast(`${who}: not paid yet — the link is still open`, { icon: '⏳' });
       else toast.error(`${who}: ${r.msg || 'Wafid did not answer. Try again.'}`);
     } finally {
       setReading('');
+      setAuto(false);
     }
+  };
+
+  // The auto check: the open link not Complete whose last check (or its making) is longest ago, once a minute
+  const AUTO_EVERY = 60 * 1000;
+  useEffect(() => {
+    if (!data?.items?.length || reading || !canReadCenter()) return;
+    const due = (b) => {
+      if (!b.payLink || b.linkStatus === 'complete' || leftOf(b, now) <= 0) return 0;
+      const since = Math.max(lastCheck.current.get(b.payLink) || 0, b.linkedAt ? new Date(b.linkedAt).getTime() : 0);
+      return Date.now() - since >= AUTO_EVERY ? Date.now() - since : 0;
+    };
+    const next = data.items.filter(due).sort((a, z) => due(z) - due(a))[0];
+    if (next) check(next, { silent: true });
+  }, [data, now, reading]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The reference (who sent the candidate), changed from the list
+  const saveRef = async (b, reference) => {
+    const { data: r } = await api.put(`/wafid/bookings/${b._id}/reference`, { reference });
+    setData((d) => d && { ...d, items: d.items.map((x) => (x._id === b._id ? { ...x, reference: r.reference } : x)) });
   };
 
   return (
@@ -395,7 +481,8 @@ export default function WafidBookings() {
                           <span className="truncate">{nameOf(b)}</span>
                           {open && <ActiveBadge />}
                         </span>
-                        <Center b={b} reading={reading === b._id} />
+                        <Center b={b} reading={reading === b._id && !auto} />
+                        <RefLine b={b} onSave={(v) => saveRef(b, v)} />
                       </td>
                       <td className="font-mono text-sm">{b.passportNumber}</td>
                       <td className="whitespace-nowrap text-sm font-medium">
@@ -411,7 +498,7 @@ export default function WafidBookings() {
                           <a href={b.payLink} target="_blank" rel="noopener noreferrer" className="link link-primary max-w-[8.5rem] truncate font-mono text-xs 2xl:max-w-[18rem]" title={b.payLink}>
                             {String(b.payLink || '').replace(/^https:\/\/(www\.)?/, '')}
                           </a>
-                          <CopyButton link={b.payLink} />
+                          <CopyButton text={b.payLink} />
                           <a href={b.payLink} target="_blank" rel="noopener noreferrer" className="btn btn-ghost btn-xs" title="Open on Wafid" aria-label="Open on Wafid">
                             <FaArrowUpRightFromSquare />
                           </a>
@@ -420,8 +507,9 @@ export default function WafidBookings() {
                       </td>
                       <td>
                         <span className="flex items-center gap-1">
-                          <LinkTime left={left} status={status} checking={reading === b._id} />
+                          <LinkTime left={left} status={status} checking={reading === b._id && !auto} />
                           <CheckButton busy={reading === b._id} off={!!reading} onClick={() => check(b)} />
+                          <CopyButton text={detailsOf(b)} label="Copy details" Icon={FaClipboardList} />
                         </span>
                       </td>
                       {admin && (
@@ -461,7 +549,8 @@ export default function WafidBookings() {
                       <span className="truncate">{nameOf(b)}</span>
                       {open && <ActiveBadge />}
                     </p>
-                    <Center b={b} reading={reading === b._id} />
+                    <Center b={b} reading={reading === b._id && !auto} />
+                    <RefLine b={b} onSave={(v) => saveRef(b, v)} />
                     <p className="truncate text-xs text-base-content/60">
                       {b.passportNumber} · {fmtDate(when(b))}
                     </p>
@@ -473,13 +562,14 @@ export default function WafidBookings() {
                     {admin && <p className="truncate text-xs text-base-content/50">by {b.createdBy?.name || 'Deleted user'}</p>}
                     {/* The state and its check button, on their own line (the name keeps the width) */}
                     <div className="mt-1.5 flex items-center gap-1">
-                      <LinkTime left={left} status={status} checking={reading === b._id} />
+                      <LinkTime left={left} status={status} checking={reading === b._id && !auto} />
                       <CheckButton busy={reading === b._id} off={!!reading} onClick={() => check(b)} />
+                      <CopyButton text={detailsOf(b)} label="Copy details" Icon={FaClipboardList} />
                     </div>
                   </div>
                   {!gone && (
                     <>
-                      <CopyButton link={b.payLink} className="btn btn-ghost btn-sm" />
+                      <CopyButton text={b.payLink} className="btn btn-ghost btn-sm" />
                       <a href={b.payLink} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-sm" aria-label="Open on Wafid">
                         <FaArrowUpRightFromSquare />
                       </a>
