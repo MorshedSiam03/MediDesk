@@ -28,6 +28,9 @@ const TONE = {
   error: { badge: 'badge-error', bar: 'bg-error' },
 };
 
+// Every state badge is this wide, so the buttons after it line up row under row
+const BADGE_W = 'w-24 justify-center';
+
 /** The link's time left, counting down: green, then yellow (5 min) and red (2 min), pulsing once it is not green */
 function TimeLeft({ left }) {
   const pct = Math.max(0, Math.min(100, (left / LINK_LIFE) * 100));
@@ -35,10 +38,10 @@ function TimeLeft({ left }) {
   const hurry = tone !== 'success';
   return (
     <span className="inline-flex flex-col gap-1" title="Pay within 10 minutes of making the link, or it expires">
-      <span className={`badge badge-soft badge-sm gap-1.5 font-mono font-bold tabular-nums ${TONE[tone].badge} ${hurry ? 'animate-pulse' : ''}`}>
+      <span className={`badge badge-soft badge-sm ${BADGE_W} gap-1.5 font-mono font-bold tabular-nums ${TONE[tone].badge} ${hurry ? 'animate-pulse' : ''}`}>
         <FaHourglassHalf className="size-3" /> {mmss(left)}
       </span>
-      <span className="h-1 w-16 overflow-hidden rounded-full bg-base-300">
+      <span className="h-1 w-24 overflow-hidden rounded-full bg-base-300">
         {/* shrinks with the time (scaleX: no layout work every second) */}
         <span className={`block h-full origin-left rounded-full transition-transform duration-1000 ease-linear ${TONE[tone].bar}`} style={{ transform: `scaleX(${pct / 100})` }} />
       </span>
@@ -80,7 +83,7 @@ function StateBadge({ state, left }) {
     <AnimatePresence mode="wait" initial={false}>
       <motion.span
         key={state}
-        className="inline-flex"
+        className="inline-flex w-24 shrink-0"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
@@ -222,7 +225,7 @@ const Accent = () => <span aria-hidden="true" className="pointer-events-none abs
 /** Wafid showed this link's slip or its medical center */
 function Complete() {
   return (
-    <span className="badge badge-success badge-soft badge-sm gap-1 whitespace-nowrap" title="Wafid shows this booking's slip and medical center">
+    <span className={`badge badge-success badge-soft badge-sm ${BADGE_W} gap-1 whitespace-nowrap`} title="Wafid shows this booking's slip and medical center">
       <FaCircleCheck className="size-3" /> Complete
     </span>
   );
@@ -231,7 +234,7 @@ function Complete() {
 /** Being opened to see what Wafid shows */
 function Checking() {
   return (
-    <span className="badge badge-ghost badge-sm gap-1 whitespace-nowrap" title="Opening the link to see what Wafid shows">
+    <span className={`badge badge-ghost badge-sm ${BADGE_W} gap-1 whitespace-nowrap`} title="Opening the link to see what Wafid shows">
       <span className="loading loading-spinner size-3" /> Checking
     </span>
   );
@@ -239,7 +242,7 @@ function Checking() {
 
 function Expired() {
   return (
-    <span className="badge badge-ghost badge-sm gap-1 whitespace-nowrap" title="Not paid within 10 minutes: Wafid no longer takes this link">
+    <span className={`badge badge-ghost badge-sm ${BADGE_W} gap-1 whitespace-nowrap`} title="Not paid within 10 minutes: Wafid no longer takes this link">
       <FaLinkSlash className="size-3" /> Expired
     </span>
   );
