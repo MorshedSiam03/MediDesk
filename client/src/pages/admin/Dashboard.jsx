@@ -10,6 +10,7 @@ import { useAuth } from '../../context/AuthContext';
 import { can, isAdmin } from '../../lib/roles';
 import { DashboardSkeleton, LoadError } from '../../components/Skeleton';
 import MeAvatar from '../../components/MeAvatar';
+import CenterReport from '../../components/admin/CenterReport';
 
 /** Activity that may mean someone is trying to break in: its badge pulses for 3 seconds */
 const ALERT = new Set(['auth.login_failed', 'auth.login_blocked']);
@@ -553,6 +554,8 @@ export default function Dashboard() {
           <LiveLinks live={d.live || []} serverNow={d.now} />
         </div>
       )}
+      {/* Which medical centers Wafid gave the bookings, and how many were paid */}
+      {d.modules.bookings && <CenterReport admin={admin} />}
 
       {others.length > 0 && (
         <div className={`stagger grid grid-cols-1 gap-4 ${others.length > 1 ? 'md:grid-cols-2' : ''}`}>

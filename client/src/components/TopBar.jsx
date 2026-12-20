@@ -299,20 +299,11 @@ function SearchPalette({ open, setOpen, user, items, dark, toggleTheme, logout }
   );
 }
 
-const safeDecode = (x) => {
-  try {
-    return decodeURIComponent(x);
-  } catch {
-    return x;
-  }
-};
-
 /** Where we are: the menu item, and "New" / "Edit" under it */
 function Crumbs({ here, pathname }) {
   if (!here) return null;
   const rest = pathname.slice(here.to.length).replace(/^\//, '');
-  // A candidate's page: their passport number
-  const sub = here.to === '/' || !rest ? '' : rest === 'new' ? 'New' : here.to === '/candidates' ? safeDecode(rest) : 'Edit';
+  const sub = here.to === '/' || !rest ? '' : rest === 'new' ? 'New' : 'Edit';
   return (
     <nav aria-label="Breadcrumb" className="hidden min-w-0 items-center gap-1.5 text-sm lg:flex">
       <here.icon className="size-4 shrink-0 text-primary" />

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
   FaGear,
@@ -642,9 +641,9 @@ export default function Wafid() {
     };
   }, [scan]);
 
-  const find = async (e, typed) => {
+  const find = async (e) => {
     e?.preventDefault();
-    const p = (typed ?? passport).replace(/\s/g, '').toUpperCase();
+    const p = passport.replace(/\s/g, '').toUpperCase();
     if (p.length < 5) return toast.error('Enter the passport number');
     setFinding(true);
     try {
@@ -660,18 +659,6 @@ export default function Wafid() {
       setFinding(false);
     }
   };
-
-  // ?passport= (from a candidate's page): that candidate's saved details, at once
-  const [sp, setSp] = useSearchParams();
-  const opened = useRef(false);
-  useEffect(() => {
-    const p = sp.get('passport');
-    if (!p || opened.current) return;
-    opened.current = true;
-    setSp({}, { replace: true });
-    setPassport(p);
-    find(null, p);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const confirmField = (k) => () => setMarks((m) => ({ ...m, [k]: 'confirmed' }));
 

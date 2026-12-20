@@ -635,7 +635,7 @@ export default function WafidBookings() {
                       <td className="relative max-w-[18rem] font-medium">
                         <Accent />
                         <span className="flex items-center gap-2">
-                          <Link to={`/candidates/${encodeURIComponent(b.passportNumber)}`} className="truncate hover:text-primary hover:underline" title="Open the candidate">{nameOf(b)}</Link>
+                          <span className="truncate">{nameOf(b)}</span>
                           {open && <ActiveBadge />}
                         </span>
                         <Center b={b} reading={reading === b._id && !auto} />
@@ -712,7 +712,7 @@ export default function WafidBookings() {
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="flex items-center gap-2 font-medium">
-                      <Link to={`/candidates/${encodeURIComponent(b.passportNumber)}`} className="truncate hover:text-primary hover:underline" title="Open the candidate">{nameOf(b)}</Link>
+                      <span className="truncate">{nameOf(b)}</span>
                       {open && <ActiveBadge />}
                     </p>
                     <Center b={b} reading={reading === b._id && !auto} />
