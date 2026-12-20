@@ -3,12 +3,13 @@ import { AnimatePresence, m as motion } from 'framer-motion';
 import { DURATION, EASE } from '../../lib/motion';
 import { Link, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { FaMagnifyingGlass, FaCopy, FaCheck, FaArrowUpRightFromSquare, FaPlus, FaLink, FaHourglassHalf, FaLinkSlash, FaHospital, FaCircleCheck, FaRotateRight, FaClipboardList, FaPen, FaUserTag } from 'react-icons/fa6';
+import { FaMagnifyingGlass, FaCopy, FaCheck, FaArrowUpRightFromSquare, FaPlus, FaLink, FaHourglassHalf, FaLinkSlash, FaHospital, FaCircleCheck, FaRotateRight, FaClipboardList, FaPen, FaUserTag, FaTableColumns } from 'react-icons/fa6';
 import api, { errMsg } from '../../lib/api';
 import { fmtDate, fmtClock } from '../../lib/format';
 import { useAuth } from '../../context/AuthContext';
 import { cityName, travelName, canReadCenter, readCenterInBackground, FILL_LINK_EVENT } from '../../lib/wafid';
 import { PageHeader, Empty, Pagination } from '../../components/admin/ui';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '../../components/ui/dropdown-menu';
 
 // Wafid's payment link works for 10 minutes; not paid by then, it expires
 const LINK_LIFE = 10 * 60 * 1000;
@@ -188,6 +189,71 @@ function RefLine({ b, onSave }) {
   );
 }
 
+// The columns the person can hide (Candidate always shows); the hidden ones are kept on this computer
+const COLUMNS = [
+  ['passport', 'Passport'],
+  ['where', 'City / Country'],
+  ['link', 'Pay link'],
+  ['status', 'Status'],
+  ['by', 'Made by', 'admin'],
+  ['linked', 'Linked'],
+];
+const COLS_KEY = 'medidesk_wafid_hidden_columns';
+function useColumns() {
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(COLS_KEY) || '[]'));
+    } catch {
+      return new Set();
+    }
+  });
+  const toggle = (k) =>
+    setHidden((h) => {
+      const n = new Set(h);
+      if (n.has(k)) n.delete(k);
+      else n.add(k);
+      try {
+        localStorage.setItem(COLS_KEY, JSON.stringify([...n]));
+      } catch {
+        /* ignore */
+      }
+      return n;
+    });
+  return [(k) => !hidden.has(k), toggle];
+}
+
+/** Next to the filters: "Columns", a list of checkboxes; ticked columns show (it stays open while ticking) */
+function ColumnsMenu({ show, toggle, admin }) {
+  const list = COLUMNS.filter(([, , only]) => !only || admin);
+  const on = list.filter(([k]) => show(k)).length;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" className="btn btn-outline w-full justify-between border-base-300 font-normal sm:w-auto" aria-label="Choose columns">
+          <span className="inline-flex items-center gap-2">
+            <FaTableColumns className="opacity-60" /> Columns
+          </span>
+          <span className="text-xs text-base-content/50">
+            {on + 1}/{list.length + 1}
+          </span>
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-52">
+        <DropdownMenuLabel>Show columns</DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem disabled className="gap-2.5">
+          <input type="checkbox" className="checkbox checkbox-xs checkbox-primary" checked readOnly tabIndex={-1} /> Candidate
+        </DropdownMenuItem>
+        {list.map(([k, label]) => (
+          <DropdownMenuItem key={k} className="gap-2.5" onSelect={(e) => (e.preventDefault(), toggle(k))}>
+            <input type="checkbox" className="checkbox checkbox-xs checkbox-primary" checked={show(k)} readOnly tabIndex={-1} /> {label}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 /** Loading: 8 rows shaped like the list, with a light sweeping across them */
 function BookingSkeleton() {
   const bar = 'rounded-md bg-base-300/70';
@@ -295,6 +361,7 @@ const when = (b) => b.linkedAt || b.updatedAt;
 export default function WafidBookings() {
   const { user } = useAuth();
   const admin = user?.role === 'admin';
+  const [show, toggleCol] = useColumns();
   // ?q= opens the list already searched (from the top bar's search and the dashboard)
   const [sp] = useSearchParams();
   const urlQ = sp.get('q') || '';
@@ -446,6 +513,7 @@ export default function WafidBookings() {
               ))}
             </select>
           )}
+          <ColumnsMenu show={show} toggle={toggleCol} admin={admin} />
           {data && <span className="whitespace-nowrap text-sm text-base-content/60 sm:ml-auto">{data.total} booking{data.total === 1 ? '' : 's'}</span>}
         </div>
 
@@ -461,12 +529,12 @@ export default function WafidBookings() {
                 <thead>
                   <tr>
                     <th>Candidate</th>
-                    <th>Passport</th>
-                    <th>City / Country</th>
-                    <th>Pay link</th>
-                    <th>Status</th>
-                    {admin && <th>Made by</th>}
-                    <th>Linked</th>
+                    {show('passport') && <th>Passport</th>}
+                    {show('where') && <th>City / Country</th>}
+                    {show('link') && <th>Pay link</th>}
+                    {show('status') && <th>Status</th>}
+                    {admin && show('by') && <th>Made by</th>}
+                    {show('linked') && <th>Linked</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -487,10 +555,13 @@ export default function WafidBookings() {
                         <Center b={b} reading={reading === b._id && !auto} />
                         {!gone && <RefLine b={b} onSave={(v) => saveRef(b, v)} />}
                       </td>
-                      <td className="font-mono text-sm">{b.passportNumber}</td>
+                      {show('passport') && <td className="font-mono text-sm">{b.passportNumber}</td>}
+                      {show('where') && (
                       <td className="whitespace-nowrap text-sm font-medium">
                         <Where b={b} />
                       </td>
+                      )}
+                      {show('link') && (
                       <td>
                         {gone ? (
                           <span className="block max-w-[8.5rem] truncate font-mono text-xs line-through 2xl:max-w-[18rem]" title="Expired">
@@ -508,6 +579,8 @@ export default function WafidBookings() {
                         </div>
                         )}
                       </td>
+                      )}
+                      {show('status') && (
                       <td>
                         <span className="flex items-center gap-1">
                           <LinkTime left={left} status={status} checking={reading === b._id && !auto} />
@@ -515,16 +588,19 @@ export default function WafidBookings() {
                           {!gone && <CopyButton text={detailsOf(b)} label="Copy details" Icon={FaClipboardList} />}
                         </span>
                       </td>
-                      {admin && (
+                      )}
+                      {admin && show('by') && (
                         <td className="text-sm">
                           {b.createdBy?.name || 'Deleted user'}
                           {b.createdBy?.email && <div className="hidden text-xs text-base-content/50 2xl:block">{b.createdBy.email}</div>}
                         </td>
                       )}
+                      {show('linked') && (
                       <td className="whitespace-nowrap text-sm text-base-content/70">
                         {fmtDate(when(b))}
                         <div className="text-xs text-base-content/50">{fmtClock(when(b))}</div>
                       </td>
+                      )}
                     </motion.tr>
                     );
                   })}
@@ -554,23 +630,27 @@ export default function WafidBookings() {
                     </p>
                     <Center b={b} reading={reading === b._id && !auto} />
                     {!gone && <RefLine b={b} onSave={(v) => saveRef(b, v)} />}
-                    <p className="truncate text-xs text-base-content/60">
-                      {b.passportNumber} · {fmtDate(when(b))}
-                    </p>
-                    {(b.linkCity || b.linkTravel) && (
+                    {(show('passport') || show('linked')) && (
+                      <p className="truncate text-xs text-base-content/60">
+                        {[show('passport') && b.passportNumber, show('linked') && fmtDate(when(b))].filter(Boolean).join(' · ')}
+                      </p>
+                    )}
+                    {show('where') && (b.linkCity || b.linkTravel) && (
                       <p className="truncate text-xs text-base-content/60">
                         <Where b={b} />
                       </p>
                     )}
-                    {admin && <p className="truncate text-xs text-base-content/50">by {b.createdBy?.name || 'Deleted user'}</p>}
+                    {admin && show('by') && <p className="truncate text-xs text-base-content/50">by {b.createdBy?.name || 'Deleted user'}</p>}
                     {/* The state and its check button, on their own line (the name keeps the width) */}
+                    {show('status') && (
                     <div className="mt-1.5 flex items-center gap-1">
                       <LinkTime left={left} status={status} checking={reading === b._id && !auto} />
                       <CheckButton busy={reading === b._id} off={!!reading} onClick={() => check(b)} />
                       {!gone && <CopyButton text={detailsOf(b)} label="Copy details" Icon={FaClipboardList} />}
                     </div>
+                    )}
                   </div>
-                  {!gone && (
+                  {!gone && show('link') && (
                     <>
                       <CopyButton text={b.payLink} className="btn btn-ghost btn-sm" />
                       <a href={b.payLink} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-sm" aria-label="Open on Wafid">
