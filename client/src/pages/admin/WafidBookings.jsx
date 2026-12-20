@@ -509,7 +509,7 @@ export default function WafidBookings() {
                         <span className="flex items-center gap-1">
                           <LinkTime left={left} status={status} checking={reading === b._id && !auto} />
                           <CheckButton busy={reading === b._id} off={!!reading} onClick={() => check(b)} />
-                          <CopyButton text={detailsOf(b)} label="Copy details" Icon={FaClipboardList} />
+                          {!gone && <CopyButton text={detailsOf(b)} label="Copy details" Icon={FaClipboardList} />}
                         </span>
                       </td>
                       {admin && (
@@ -564,7 +564,7 @@ export default function WafidBookings() {
                     <div className="mt-1.5 flex items-center gap-1">
                       <LinkTime left={left} status={status} checking={reading === b._id && !auto} />
                       <CheckButton busy={reading === b._id} off={!!reading} onClick={() => check(b)} />
-                      <CopyButton text={detailsOf(b)} label="Copy details" Icon={FaClipboardList} />
+                      {!gone && <CopyButton text={detailsOf(b)} label="Copy details" Icon={FaClipboardList} />}
                     </div>
                   </div>
                   {!gone && (
