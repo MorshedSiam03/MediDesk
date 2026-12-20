@@ -11,6 +11,7 @@ const coinOrderSchema = new mongoose.Schema(
     unitPrice: { type: Number, required: true }, // ৳ per coin when ordered (the offer price if it was on)
     regularPrice: { type: Number, required: true },
     amount: { type: Number, required: true }, // ৳ to pay = coins × unitPrice
+    bonus: { type: Number, default: 0 }, // free extra coins for a big order (given on approval with the coins)
     offer: { type: Boolean, default: false },
     method: { type: String, enum: ['bkash', 'nagad', 'rocket', 'upay'], required: true },
     payTo: { type: String, trim: true, default: '' }, // the number the money was to be sent to

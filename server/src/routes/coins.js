@@ -19,14 +19,23 @@ const MAX_PER_DAY = 10;
 const PHONE = /^01[3-9]\d{8}$/;
 const TRX = /^[A-Z0-9]{6,20}$/;
 
+const BONUS_DEFAULT = { bonusOn: true, bonusMin: 1000, bonusPercent: 10 }; // for settings saved before the bonus
+
 async function getSettings() {
-  return (await CoinSettings.findOne({ key: 'main' }).lean()) || (await CoinSettings.create({ key: 'main' })).toObject();
+  const s = (await CoinSettings.findOne({ key: 'main' }).lean()) || (await CoinSettings.create({ key: 'main' })).toObject();
+  return { ...BONUS_DEFAULT, ...s };
 }
 
 /** The price per coin now: the offer price while the offer is on (and not past its end) */
 function priceNow(s, now = Date.now()) {
   const offer = s.offerOn && s.offerPrice < s.regularPrice && (!s.offerEnds || new Date(s.offerEnds).getTime() > now);
   return { unitPrice: offer ? s.offerPrice : s.regularPrice, regularPrice: s.regularPrice, offer };
+}
+
+/** Free extra coins for an order of this size (the server decides, never the page) */
+function bonusFor(s, coins, amount) {
+  if (!s.bonusOn || !(amount >= s.bonusMin)) return 0;
+  return Math.floor((coins * s.bonusPercent) / 100);
 }
 
 /** What every user sees: prices, packages and the payment numbers that are turned on */
@@ -39,6 +48,7 @@ function publicSettings(s) {
     maxCoins: s.maxCoins,
     packages: [...new Set(s.packages)].filter((n) => n >= s.minCoins && n <= s.maxCoins).sort((a, b) => a - b),
     methods: (s.methods || []).filter((m) => m.on && m.number).map(({ key, number, type }) => ({ key, number, type })),
+    bonus: s.bonusOn ? { min: s.bonusMin, percent: s.bonusPercent } : null,
     note: s.note,
   };
 }
@@ -76,6 +86,9 @@ router.put(
       minCoins: Math.round(num(b.minCoins, 1, 100000, 'Least coins')),
       maxCoins: Math.round(num(b.maxCoins, 1, 100000, 'Most coins')),
       packages: [...new Set((Array.isArray(b.packages) ? b.packages : []).map(Number).filter((n) => Number.isInteger(n) && n > 0 && n <= 100000))].sort((x, y) => x - y).slice(0, 8),
+      bonusOn: Boolean(b.bonusOn),
+      bonusMin: num(b.bonusMin ?? 1000, 1, 1000000, 'Bonus from'),
+      bonusPercent: Math.round(num(b.bonusPercent ?? 10, 1, 100, 'Bonus %')),
       note: String(b.note ?? '').replace(/[<>]/g, '').trim().slice(0, 300),
       methods: METHODS.map((key) => {
         const m = (Array.isArray(b.methods) ? b.methods : []).find((x) => x?.key === key) || {};
@@ -88,7 +101,7 @@ router.put(
     if (set.offerOn && set.offerPrice >= set.regularPrice) throw new HttpError(400, 'The offer price must be less than the regular price');
     if (set.minCoins > set.maxCoins) throw new HttpError(400, 'Least coins must not be more than most coins');
     const s = await CoinSettings.findOneAndUpdate({ key: 'main' }, { $set: set }, { new: true, upsert: true, setDefaultsOnInsert: true }).lean();
-    logActivity(req, 'coins.settings', { type: 'coins', label: 'Coin price' }, `৳${s.regularPrice}/coin${s.offerOn ? ` · Offer ৳${s.offerPrice}` : ''} · ${s.methods.filter((m) => m.on).map((m) => m.key).join(', ') || 'no payment number'}`);
+    logActivity(req, 'coins.settings', { type: 'coins', label: 'Coin price' }, `৳${s.regularPrice}/coin${s.offerOn ? ` · Offer ৳${s.offerPrice}` : ''}${s.bonusOn ? ` · +${s.bonusPercent}% from ৳${s.bonusMin}` : ''} · ${s.methods.filter((m) => m.on).map((m) => m.key).join(', ') || 'no payment number'}`);
     res.json({ settings: publicSettings(s), admin: s });
   })
 );
@@ -117,6 +130,8 @@ router.post(
     if (pending >= MAX_PENDING) throw new HttpError(429, `আপনার ${pending}টি অর্ডার এখনো অপেক্ষায় আছে। অ্যাডমিন কনফার্ম করলে আবার অর্ডার করুন।`);
     if (today >= MAX_PER_DAY) throw new HttpError(429, 'আজ অনেকগুলো অর্ডার হয়েছে, কাল আবার চেষ্টা করুন');
     const { unitPrice, regularPrice, offer } = pub;
+    const amount = Math.round(coins * unitPrice * 100) / 100;
+    const bonus = bonusFor(s, coins, amount);
     const order = await CoinOrder.create({
       user: req.user._id,
       userName: req.user.name,
@@ -124,7 +139,8 @@ router.post(
       coins,
       unitPrice,
       regularPrice,
-      amount: Math.round(coins * unitPrice * 100) / 100,
+      amount,
+      bonus,
       offer,
       method: method.key,
       payTo: method.number,
@@ -132,7 +148,7 @@ router.post(
       trxId,
       note: String(req.body?.note ?? '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 200),
     });
-    logActivity(req, 'coins.order', { type: 'coins', id: order._id, label: req.user.email }, `${coins} coins · ৳${order.amount} · ${method.key} ${trxId} from ${senderNumber}`);
+    logActivity(req, 'coins.order', { type: 'coins', id: order._id, label: req.user.email }, `${coins}${bonus ? ` + ${bonus} bonus` : ''} coins · ৳${order.amount} · ${method.key} ${trxId} from ${senderNumber}`);
     res.status(201).json({ order: orderOut(order.toObject()) });
   })
 );
@@ -211,13 +227,13 @@ async function pendingOrder(req) {
   return o;
 }
 
-// The payment came: add the coins. { coins } (optional: a different number, e.g. a different amount was paid)
+// The payment came: add the coins and any bonus. { coins } (optional: a different number, e.g. a different amount was paid)
 router.post(
   '/orders/:id/approve',
   adminOnly,
   asyncHandler(async (req, res) => {
     const o = await pendingOrder(req);
-    const coins = req.body?.coins === undefined ? o.coins : Number(req.body.coins);
+    const coins = req.body?.coins === undefined ? o.coins + (o.bonus || 0) : Number(req.body.coins);
     if (!Number.isInteger(coins) || coins < 1 || coins > 100000) throw new HttpError(400, 'Enter a whole number of coins');
     if (!(await User.exists({ _id: o.user }))) throw new HttpError(404, 'This user was deleted');
     // Taken first (only one admin can approve it, once), then the coins are added

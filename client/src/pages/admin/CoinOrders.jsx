@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Coins, Clock, Wallet, TrendingUp, CircleCheck, CircleX, Ban, Search, Settings2, Copy, Check, Sparkles } from 'lucide-react';
+import { Gift, Coins, Clock, Wallet, TrendingUp, CircleCheck, CircleX, Ban, Search, Settings2, Copy, Check, Sparkles } from 'lucide-react';
 import api, { errMsg } from '../../lib/api';
 import { fmtDate, fmtClock } from '../../lib/format';
 import { METHOD, SEND_TYPE, STATUS, taka, COIN_ORDERS_CHANGED } from '../../lib/coins';
@@ -58,6 +58,7 @@ function OrderRow({ o, onApprove, onReject }) {
         <div>
           <p className="flex items-center gap-1 font-display text-xl font-bold tabular-nums">
             <Coins className="size-4 text-amber-500" /> {o.coins}
+            {o.bonus > 0 && <span className="text-sm font-semibold text-success">+{o.bonus}</span>}
           </p>
           <p className="text-sm font-semibold">
             {taka(o.amount)}
@@ -114,7 +115,7 @@ function OrderRow({ o, onApprove, onReject }) {
 function ApproveModal({ o, onClose, onDone }) {
   const [coins, setCoins] = useState(0);
   const [busy, setBusy] = useState(false);
-  useEffect(() => setCoins(o?.coins || 0), [o]);
+  useEffect(() => setCoins((o?.coins || 0) + (o?.bonus || 0)), [o]);
   const go = async (e) => {
     e.preventDefault();
     setBusy(true);
@@ -143,7 +144,12 @@ function ApproveModal({ o, onClose, onDone }) {
           <Field label={`Coins to add to ${o.userName}`}>
             <input className="input w-full text-lg font-semibold" inputMode="numeric" value={coins || ''} onChange={(e) => setCoins(Number(e.target.value.replace(/\D/g, '').slice(0, 6)) || 0)} />
           </Field>
-          {coins !== o.coins && coins > 0 && <p className="text-xs text-warning">They ordered {o.coins} coins; {coins} will be added.</p>}
+          {o.bonus > 0 && (
+            <p className="flex items-center gap-1.5 text-sm text-success">
+              <Gift className="size-4" /> {o.coins} coins + {o.bonus} bonus = {o.coins + o.bonus}
+            </p>
+          )}
+          {coins !== o.coins + (o.bonus || 0) && coins > 0 && <p className="text-xs text-warning">They ordered {o.coins + (o.bonus || 0)} coins; {coins} will be added.</p>}
           <div className="flex justify-end gap-2">
             <button type="button" className="btn btn-ghost" onClick={onClose} disabled={busy}>
               Cancel
@@ -278,6 +284,23 @@ function SettingsModal({ open, onClose }) {
                 </Field>
                 <Field label="Ends (optional)">
                   <input className="input w-full" type="datetime-local" value={f.offerEnds} onChange={set('offerEnds')} />
+                </Field>
+              </div>
+            )}
+          </div>
+
+          <div className={`rounded-2xl border p-4 ${f.bonusOn ? 'border-success/50 bg-success/5' : 'border-base-300'}`}>
+            <label className="flex cursor-pointer items-center gap-3 font-semibold">
+              <input type="checkbox" className="toggle toggle-success" checked={f.bonusOn} onChange={set('bonusOn')} />
+              <Gift className="size-4 text-success" /> Bonus coins for big orders
+            </label>
+            {f.bonusOn && (
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <Field label="When paying at least (৳)">
+                  <input className="input w-full" type="number" min="1" step="1" required value={f.bonusMin} onChange={set('bonusMin')} />
+                </Field>
+                <Field label="Extra coins (%)">
+                  <input className="input w-full" type="number" min="1" max="100" step="1" required value={f.bonusPercent} onChange={set('bonusPercent')} />
                 </Field>
               </div>
             )}

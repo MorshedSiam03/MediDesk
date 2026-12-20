@@ -29,6 +29,13 @@ export const STATUS = {
 /** ৳ amount: "৳250", "৳12.50" */
 export const taka = (n) => `৳${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(Number(n) || 0)}`;
 
+/** Free extra coins for this many coins (the same rule as the server, which decides): s = /coins/settings */
+export const bonusOf = (s, coins) => {
+  if (!s?.bonus) return 0;
+  const amount = Math.round(coins * s.unitPrice * 100) / 100;
+  return amount >= s.bonus.min ? Math.floor((coins * s.bonus.percent) / 100) : 0;
+};
+
 export const COINS_CHANGED = 'medidesk:coins-changed';
 // Admin answered an order (the menu's waiting count)
 export const COIN_ORDERS_CHANGED = 'medidesk:coin-orders-changed';

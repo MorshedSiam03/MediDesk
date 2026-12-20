@@ -23,6 +23,10 @@ const coinSettingsSchema = new mongoose.Schema(
     minCoins: { type: Number, default: 10, min: 1, max: 100000 },
     maxCoins: { type: Number, default: 5000, min: 1, max: 100000 },
     packages: { type: [Number], default: [20, 50, 100, 200, 500] },
+    // Extra coins for a big order: paying bonusMin ৳ or more gives bonusPercent % more coins
+    bonusOn: { type: Boolean, default: true },
+    bonusMin: { type: Number, default: 1000, min: 1, max: 1000000 },
+    bonusPercent: { type: Number, default: 10, min: 1, max: 100 },
     methods: {
       type: [methodSchema],
       default: () => [{ key: 'bkash' }, { key: 'nagad' }, { key: 'rocket' }, { key: 'upay' }],
