@@ -9,6 +9,9 @@ import { AuthProvider } from './context/AuthContext';
 import { TooltipProvider } from './components/ui/tooltip';
 import App from './App';
 import './index.css';
+import { registerServiceWorker } from './lib/pwa';
+
+registerServiceWorker();
 
 // Saved theme before first paint (no flash)
 try {
