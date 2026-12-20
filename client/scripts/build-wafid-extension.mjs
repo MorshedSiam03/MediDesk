@@ -246,6 +246,9 @@ const manifest = {
   name: 'MediDesk Wafid',
   version: EXT_VERSION,
   description: "Fills Wafid's booking form with the candidate from MediDesk, and saves it in the background.",
+  // The MediDesk mark (scripts/wafid-extension-icons): on chrome://extensions and the toolbar
+  icons: { 16: 'icons/icon16.png', 32: 'icons/icon32.png', 48: 'icons/icon48.png', 128: 'icons/icon128.png' },
+  action: { default_title: 'MediDesk Wafid', default_icon: { 16: 'icons/icon16.png', 32: 'icons/icon32.png' } },
   background: { service_worker: 'background.js' },
   permissions: ['scripting'],
   host_permissions: [...WAFID_MATCHES, ...MD_MATCHES],
@@ -267,6 +270,7 @@ const files = [
   ['MediDesk Wafid/background.js', background],
   ['MediDesk Wafid/bridge-md.js', bridgeMd],
   ['MediDesk Wafid/bridge-wafid.js', bridgeWafid],
+  ...[16, 32, 48, 128].map((n) => [`MediDesk Wafid/icons/icon${n}.png`, fs.readFileSync(path.join(root, 'wafid-extension-icons', `icon${n}.png`))]),
   [
     'MediDesk Wafid/README.txt',
     'Install (once, in Chrome or Edge):\r\n' +
@@ -280,7 +284,7 @@ const files = [
   ],
 ];
 
-// A plain zip (files stored, not compressed): enough for three small text files, no extra package
+// A plain zip (files stored, not compressed): enough for a few small files, no extra package
 const crcTable = Array.from({ length: 256 }, (_, n) => {
   let c = n;
   for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
@@ -295,7 +299,7 @@ const parts = [];
 const central = [];
 let offset = 0;
 for (const [name, text] of files) {
-  const data = Buffer.from(text, 'utf8');
+  const data = Buffer.isBuffer(text) ? text : Buffer.from(text, 'utf8'); // the icons are bytes already
   const nameBuf = Buffer.from(name, 'utf8');
   const crc = crc32(data);
   const local = Buffer.alloc(30);
