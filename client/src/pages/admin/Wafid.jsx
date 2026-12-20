@@ -50,7 +50,8 @@ import {
   wafidLink,
   WAFID_EXTENSION_ZIP,
   WAFID_EXT_VERSION,
-  canSaveInBackground,
+  wafidExtReady,
+  wafidExtOutdated,
   wafidExtVersion,
   warmWafid,
   WAFID_PROFESSIONS,
@@ -275,7 +276,7 @@ function SetupModal({ open, onClose }) {
                 </>
               ) : have ? (
                 <>
-                  <b>আপডেট দরকার।</b> এখানে আছে v{have}, নতুনটি v{WAFID_EXT_VERSION}। নিচের “আপডেট করুন” ধাপগুলো মানুন।
+                  <b>{wafidExtOutdated() ? 'আপডেট বাধ্যতামূলক।' : 'আপডেট দরকার।'}</b> এখানে আছে v{have}, নতুনটি v{WAFID_EXT_VERSION}।{wafidExtOutdated() && ' আপডেট না করা পর্যন্ত Wafid বুকিং হবে না।'} নিচের “আপডেট করুন” ধাপগুলো মানুন।
                 </>
               ) : (
                 <>
@@ -581,7 +582,11 @@ export default function Wafid() {
   }, [hasPassport, c.passportNumber]);
 
   const settingsReady = settings.country && settings.city && settings.traveledCountry && EMAIL_RE.test(settings.email) && PHONE_RE.test(settings.phone);
-  const extOk = canSaveInBackground();
+  const extOk = wafidExtReady();
+  // An extension older than the one MediDesk needs: the update is mandatory, so its steps open at once
+  useEffect(() => {
+    if (wafidExtOutdated()) setSetupOpen(true);
+  }, []);
 
   const start = (data, nextMarks = {}) => {
     const next = { ...EMPTY, ...data };
@@ -777,6 +782,10 @@ export default function Wafid() {
 
   // submit: also press "Save and continue" on Wafid, which then shows the booking's payment page (its link)
   const openWafid = async (submit) => {
+    if (wafidExtOutdated()) {
+      setSetupOpen(true);
+      return toast.error(`এক্সটেনশন আপডেট করুন (v${wafidExtVersion()} → v${WAFID_EXT_VERSION}) — তারপর বুকিং করা যাবে`);
+    }
     if (!settingsReady) {
       toast.error('Set the country travelling to, email and phone first');
       return setSettingsOpen(true);

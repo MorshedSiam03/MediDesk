@@ -132,6 +132,18 @@ export const wafidLink = (c, s, submit, job) =>
 /** The extension's version, if it is installed (it marks MediDesk's pages); background saving needs 1.4 or later */
 export const wafidExtVersion = () => (typeof document === 'undefined' ? '' : document.documentElement.getAttribute('data-md-wafid-ext') || '');
 export const WAFID_EXT_VERSION = '1.6.2';
+// Older than this must be updated before Wafid booking works (mandatory update)
+export const WAFID_EXT_MIN = '1.6.2';
+const atLeast = (v, min) => {
+  const a = String(v).split('.').map(Number);
+  const b = String(min).split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0);
+  return true;
+};
+/** The extension is installed but older than WAFID_EXT_MIN: it must be updated */
+export const wafidExtOutdated = () => !!wafidExtVersion() && !atLeast(wafidExtVersion(), WAFID_EXT_MIN);
+/** Installed and new enough */
+export const wafidExtReady = () => !!wafidExtVersion() && atLeast(wafidExtVersion(), WAFID_EXT_MIN);
 export const canSaveInBackground = () => {
   const [a, b] = wafidExtVersion().split('.').map(Number);
   return a > 1 || (a === 1 && b >= 4);

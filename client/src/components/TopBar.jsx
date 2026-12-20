@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { m } from 'framer-motion';
-import { Bell, ChevronRight, Download, Sparkles, ClipboardList, Coins, CornerDownLeft, FileText, LogOut, Moon, Plane, Search, ShieldAlert, Sun, UserRound, WifiOff } from 'lucide-react';
+import { Bell, ChevronRight, Download, Sparkles, Puzzle, ClipboardList, Coins, CornerDownLeft, FileText, LogOut, Moon, Plane, Search, ShieldAlert, Sun, UserRound, WifiOff } from 'lucide-react';
 import { FaBars } from 'react-icons/fa6';
 import api from '../lib/api';
 import { can, isAdmin, NO_COINS } from '../lib/roles';
@@ -11,6 +11,7 @@ import { fmtDate } from '../lib/format';
 import Logo, { LogoMark } from './Logo';
 import { useInstall, installApp } from '../lib/pwa';
 import { WHATS_NEW_EVENT } from '../lib/whatsNew';
+import { wafidExtOutdated, wafidExtVersion, WAFID_EXT_VERSION } from '../lib/wafid';
 import MeAvatar from './MeAvatar';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -426,6 +427,13 @@ export default function TopBar({ user, nav, items, pathname, dark, toggleTheme, 
         {!isAdmin(user) && (user?.credits || 0) === 0 && (
           <button type="button" role="status" onClick={() => navigate('/coins')} className="flex w-full items-center justify-center gap-2 bg-red-600 px-3 py-1.5 text-center text-xs font-semibold text-white hover:bg-red-700 sm:text-sm">
             <Coins className="size-4 shrink-0" /> {NO_COINS} <span className="rounded-full bg-white px-2 py-0.5 text-red-700">কয়েন কিনুন</span>
+          </button>
+        )}
+        {/* The Wafid extension on this computer is too old: the update is mandatory (Wafid booking waits for it) */}
+        {can(user, 'wafid') && wafidExtOutdated() && (
+          <button type="button" role="status" onClick={() => navigate('/wafid')} className="flex w-full items-center justify-center gap-2 bg-red-600 px-3 py-1.5 text-center text-xs font-semibold text-white hover:bg-red-700 sm:text-sm">
+            <Puzzle className="size-4 shrink-0" /> Wafid এক্সটেনশন আপডেট বাধ্যতামূলক (v{wafidExtVersion()} → v{WAFID_EXT_VERSION})
+            <span className="rounded-full bg-white px-2 py-0.5 text-red-700">আপডেট করুন</span>
           </button>
         )}
         {/* No internet: said once, under the bar, until it comes back */}
