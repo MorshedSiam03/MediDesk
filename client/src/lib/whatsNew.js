@@ -6,6 +6,14 @@ import { isAdmin, can } from './roles';
 //   who: 'admin' (admins only) or 'staff' (not admins); module: 'wafid' | 'migrams' | 'reports' (users with it).
 export const UPDATES = [
   {
+    id: '2026-12-20b',
+    date: '20 Dec 2026',
+    title: 'Wafid এক্সটেনশন v1.6.2 বাধ্যতামূলক',
+    points: [
+      { icon: 'puzzle', module: 'wafid', title: 'এক্সটেনশন আপডেট করুন', text: 'পুরোনো ভার্সনে বুকিং হবে না — Wafid booking পেজ থেকে নামিয়ে বসান', to: '/wafid' },
+    ],
+  },
+  {
     id: '2026-12-20',
     date: '20 Dec 2026',
     title: 'কয়েন কেনা, নতুন বুকিং লিস্ট ও আরও',
@@ -30,7 +38,7 @@ export function pointsFor(update, user) {
 
 /**
  * The updates to show: the ones this user has not seen (only the newest for someone who has seen none),
- * once, a moment after MediDesk opens. The menu's "What's new" shows the newest again.
+ * once, a moment after MediDesk opens. The menu's "What's new" shows the newest two again.
  */
 export function useWhatsNew(user) {
   const [list, setList] = useState(null);
@@ -42,9 +50,10 @@ export function useWhatsNew(user) {
     } catch {
       /* ignore */
     }
-    const fresh = (seen ? UPDATES.filter((u) => u.id > seen) : UPDATES.slice(0, 1)).filter((u) => pointsFor(u, user).length);
+    const mine = UPDATES.filter((u) => pointsFor(u, user).length);
+    const fresh = seen ? mine.filter((u) => u.id > seen) : mine.slice(0, 2);
     const t = fresh.length ? setTimeout(() => setList(fresh), 1200) : null;
-    const again = () => setList(UPDATES.slice(0, 1));
+    const again = () => setList(mine.slice(0, 2));
     window.addEventListener(WHATS_NEW_EVENT, again);
     return () => (clearTimeout(t), window.removeEventListener(WHATS_NEW_EVENT, again));
     // once per signed-in user (not again when their coins change)

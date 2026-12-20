@@ -1,15 +1,16 @@
 import { useNavigate } from 'react-router-dom';
-import { Sparkles, Coins, ListChecks, BellRing, ChartColumn, Smartphone, ChevronRight } from 'lucide-react';
+import { Sparkles, Coins, ListChecks, BellRing, ChartColumn, Smartphone, ChevronRight, Puzzle } from 'lucide-react';
 import { AnimatedModal } from './ui';
 import { pointsFor } from '../../lib/whatsNew';
 
-const ICON = { coins: Coins, list: ListChecks, bell: BellRing, chart: ChartColumn, phone: Smartphone };
+const ICON = { coins: Coins, list: ListChecks, bell: BellRing, chart: ChartColumn, phone: Smartphone, puzzle: Puzzle };
 const TINT = {
   coins: 'bg-amber-400/15 text-amber-600 dark:text-amber-300',
   list: 'bg-primary/10 text-primary',
   bell: 'bg-rose-500/10 text-rose-600 dark:text-rose-300',
   chart: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-300',
   phone: 'bg-sky-500/10 text-sky-600 dark:text-sky-300',
+  puzzle: 'bg-red-500/10 text-red-600 dark:text-red-300',
 };
 
 /** "What's new": the updates this user has not seen, once after MediDesk opens (or from the menu); fits one screen */
@@ -46,7 +47,7 @@ export default function WhatsNew({ list, user, onClose }) {
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm font-semibold leading-tight">{p.title}</span>
-                        <span className="block text-xs leading-snug text-base-content/60">{p.text}</span>
+                        <span className="block text-xs leading-snug text-base-content/60 [@media(max-height:700px)]:hidden">{p.text}</span>
                       </span>
                       {p.to && <ChevronRight className="size-4 shrink-0 text-base-content/40 transition group-hover:translate-x-0.5 group-hover:text-primary" />}
                     </>
