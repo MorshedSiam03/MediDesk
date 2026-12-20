@@ -10,7 +10,7 @@ import { isAdmin } from './roles';
 export const METHOD = {
   bkash: { label: 'bKash', color: '#E2136E', logo: '/pay/bkash.png' },
   nagad: { label: 'Nagad', color: '#EC1C24', logo: '/pay/nagad.png' },
-  rocket: { label: 'Rocket', color: '#8C3494', logo: '/pay/rocket.png' },
+  rocket: { label: 'Rocket', color: '#8C3494', logo: '/pay/rocket.svg' },
   upay: { label: 'Upay', color: '#0054A6', logo: '/pay/upay.png' },
 };
 /** How the money is sent to that number */
