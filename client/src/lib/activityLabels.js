@@ -24,7 +24,11 @@ export const ACTION = {
   'wafid.refund': ['Coin back', 'badge-success'],
   'wafid.export': ['Exported bookings', 'badge-ghost'],
   'coins.low': ['Low on coins', 'badge-warning'],
-  'coins.request': ['Asked for coins', 'badge-warning'],
+  'coins.order': ['Coin order', 'badge-warning'],
+  'coins.sold': ['Coins sold', 'badge-success'],
+  'coins.reject': ['Order rejected', 'badge-error'],
+  'coins.cancel': ['Order cancelled', 'badge-ghost'],
+  'coins.settings': ['Coin price', 'badge-info'],
   'auth.agency': ['Agency changed', 'badge-info'],
   'user.delete': ['Deleted user', 'badge-error'],
 };

@@ -17,7 +17,7 @@ const DAY = 864e5;
 const bdKey = (d) => new Date(d.getTime() + 6 * 3600e3).toISOString().slice(0, 10);
 
 // What needs an admin's eye (same as the Activity log's Alerts)
-const ALERT = { $or: [{ action: { $in: ['auth.login_failed', 'auth.login_blocked', 'auth.logout_all', 'auth.logout_device', 'auth.password_change', 'coins.low', 'coins.request'] } }, { action: /\.delete$/ }, { details: /^New IP/ }] };
+const ALERT = { $or: [{ action: { $in: ['auth.login_failed', 'auth.login_blocked', 'auth.logout_all', 'auth.logout_device', 'auth.password_change', 'coins.low', 'coins.order'] } }, { action: /\.delete$/ }, { details: /^New IP/ }] };
 
 /** Each module: its model, the date that counts, and what else must be true */
 const MODS = {

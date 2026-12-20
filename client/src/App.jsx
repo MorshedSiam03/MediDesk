@@ -17,6 +17,8 @@ const Wafid = lazy(() => import('./pages/admin/Wafid'));
 const WafidBookings = lazy(() => import('./pages/admin/WafidBookings'));
 const Users = lazy(() => import('./pages/admin/Users'));
 const Activity = lazy(() => import('./pages/admin/Activity'));
+const BuyCoins = lazy(() => import('./pages/admin/BuyCoins'));
+const CoinOrders = lazy(() => import('./pages/admin/CoinOrders'));
 const Profile = lazy(() => import('./pages/admin/Profile'));
 
 function Splash() {
@@ -82,6 +84,8 @@ export default function App() {
                 <Route path="reports/:id" element={<NeedModule k="reports"><ReportForm /></NeedModule>} />
                 <Route path="wafid" element={<NeedModule k="wafid"><Wafid /></NeedModule>} />
                 <Route path="wafid/bookings" element={<NeedModule k="wafid"><WafidBookings /></NeedModule>} />
+                <Route path="coins" element={<BuyCoins />} />
+                <Route path="coin-orders" element={<AdminOnly><CoinOrders /></AdminOnly>} />
                 <Route path="profile" element={<Profile />} />
                 <Route path="users" element={<AdminOnly><Users /></AdminOnly>} />
                 <Route path="activity" element={<AdminOnly><Activity /></AdminOnly>} />

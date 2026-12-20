@@ -15,6 +15,7 @@ import activityRoutes from './routes/activity.js';
 import migramsRoutes from './routes/migrams.js';
 import reportRoutes from './routes/reports.js';
 import wafidRoutes from './routes/wafid.js';
+import coinRoutes from './routes/coins.js';
 
 for (const key of ['MONGODB_URI', 'JWT_SECRET']) {
   if (!process.env[key]) {
@@ -87,6 +88,7 @@ app.use('/api/activity', activityRoutes);
 app.use('/api/migrams', migramsRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/wafid', wafidRoutes);
+app.use('/api/coins', coinRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

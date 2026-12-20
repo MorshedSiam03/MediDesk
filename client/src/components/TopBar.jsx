@@ -56,7 +56,7 @@ function CoinsPill({ user }) {
       <TooltipTrigger asChild>
         <button
           type="button"
-          onClick={() => navigate('/profile')}
+          onClick={() => navigate(admin ? '/coin-orders' : '/coins')}
           aria-label={admin ? 'Coins: not needed for admins' : `${n} coin${n === 1 ? '' : 's'}`}
           className={`relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm font-semibold tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-primary ${tone}`}
         >
@@ -75,7 +75,7 @@ function CoinsPill({ user }) {
           )}
         </button>
       </TooltipTrigger>
-      <TooltipContent>{admin ? 'Admins do not need coins' : n > 0 ? (low ? `Only ${n} left — ask an admin for more. ${COIN_USE}` : COIN_USE) : NO_COINS}</TooltipContent>
+      <TooltipContent>{admin ? 'Coin orders: approve the coins users bought' : n > 0 ? (low ? `Only ${n} left — click to buy more. ${COIN_USE}` : `${COIN_USE} · Click to buy more`) : NO_COINS}</TooltipContent>
     </Tooltip>
   );
 }
@@ -119,7 +119,7 @@ function AlertBell() {
             <p className="px-3 py-6 text-center text-sm text-muted-foreground">All quiet — nothing to look at</p>
           ) : (
             data.items.map((a) => (
-              <DropdownMenuItem key={a._id} onSelect={() => navigate(/^coins\./.test(a.action) ? '/users' : '/activity?kind=alerts')} className="items-start gap-2.5 py-2">
+              <DropdownMenuItem key={a._id} onSelect={() => navigate(a.action === 'coins.order' ? '/coin-orders' : a.action === 'coins.low' ? '/users' : '/activity?kind=alerts')} className="items-start gap-2.5 py-2">
                 {/^coins\./.test(a.action) ? <Coins className="mt-0.5 text-amber-500!" /> : <ShieldAlert className="mt-0.5 text-red-500!" />}
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm">
@@ -420,9 +420,9 @@ export default function TopBar({ user, nav, items, pathname, dark, toggleTheme, 
         </div>
         {/* No coins left: what to do, in Bengali, until an admin gives some */}
         {!isAdmin(user) && (user?.credits || 0) === 0 && (
-          <div role="status" className="flex items-center justify-center gap-2 bg-red-600 px-3 py-1.5 text-center text-xs font-semibold text-white sm:text-sm">
-            <Coins className="size-4 shrink-0" /> {NO_COINS}
-          </div>
+          <button type="button" role="status" onClick={() => navigate('/coins')} className="flex w-full items-center justify-center gap-2 bg-red-600 px-3 py-1.5 text-center text-xs font-semibold text-white hover:bg-red-700 sm:text-sm">
+            <Coins className="size-4 shrink-0" /> {NO_COINS} <span className="rounded-full bg-white px-2 py-0.5 text-red-700">কয়েন কিনুন</span>
+          </button>
         )}
         {/* No internet: said once, under the bar, until it comes back */}
         {!online && (

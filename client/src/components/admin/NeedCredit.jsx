@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { FaCoins, FaArrowLeft } from 'react-icons/fa6';
 import { useAuth } from '../../context/AuthContext';
 import { hasCredit, NO_COINS } from '../../lib/roles';
-import CoinRequestButton from './CoinRequest';
 
 /**
  * Wraps the "new MiGRAMS form" and "new report" pages: a user (staff role) with no credit cannot open them.
@@ -41,14 +40,16 @@ export default function NeedCredit({ what, back, children }) {
         <h1 className="mt-4 font-display text-2xl font-bold">No coins left</h1>
         <p className="mt-2 font-semibold text-error">{NO_COINS}</p>
         <p className="mt-2 text-base-content/70">
-          Each new {what} uses 1 coin, and you have 0. Ask an admin to give you coins, then try again.
+          Each new {what} uses 1 coin, and you have 0. Buy coins (bKash, Nagad, Rocket) and try again once they are added.
         </p>
         <p className="mt-1 text-sm text-base-content/55">You can still open and edit the ones already saved.</p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <Link to={back} className="btn btn-ghost">
             <FaArrowLeft /> Back
           </Link>
-          <CoinRequestButton className="btn btn-primary" />
+          <Link to="/coins" className="btn btn-primary">
+            <FaCoins /> Buy coins
+          </Link>
         </div>
       </div>
     </div>

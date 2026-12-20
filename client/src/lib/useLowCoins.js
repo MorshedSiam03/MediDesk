@@ -1,14 +1,13 @@
 import { createElement as h, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { errMsg } from './api';
 import { isAdmin } from './roles';
-import { askForCoins } from '../components/admin/CoinRequest';
 
 // Under this many coins a user is low (the server tells the admins at 2 and at 0)
 export const COIN_LOW = 3;
 
-/** The note: how many are left, and a button that tells the admins */
-function lowNote(n) {
+/** The note: how many are left, and a button to the Buy coins page */
+function lowNote(n, go) {
   toast(
     (t) =>
       h(
@@ -22,10 +21,10 @@ function lowNote(n) {
             className: 'btn btn-warning btn-xs self-start',
             onClick: () => {
               toast.dismiss(t.id);
-              askForCoins().catch((e) => toast.error(errMsg(e)));
+              go('/coins');
             },
           },
-          'অ্যাডমিনের কাছে কয়েন চান'
+          'কয়েন কিনুন'
         )
       ),
     { id: 'low-coins', icon: '🪙', duration: 9000 }
@@ -34,9 +33,10 @@ function lowNote(n) {
 
 /**
  * A user (not admin) with few coins is told: once when MediDesk opens (once per tab), and each time a coin
- * is spent while under 3.
+ * is spent while under 3. Not on the Buy coins page itself.
  */
 export default function useLowCoins(user) {
+  const navigate = useNavigate();
   const before = useRef(null);
   const n = user?.credits ?? null;
   const off = !user || isAdmin(user);
@@ -44,7 +44,7 @@ export default function useLowCoins(user) {
     if (off || n === null) return;
     const prev = before.current;
     before.current = n;
-    if (n >= COIN_LOW) return;
+    if (n >= COIN_LOW || window.location.pathname === '/coins') return;
     if (prev === null) {
       // MediDesk just opened
       try {
@@ -53,7 +53,7 @@ export default function useLowCoins(user) {
       } catch {
         /* ignore */
       }
-      lowNote(n);
-    } else if (n < prev) lowNote(n);
-  }, [n, off]);
+      lowNote(n, navigate);
+    } else if (n < prev) lowNote(n, navigate);
+  }, [n, off, navigate]);
 }

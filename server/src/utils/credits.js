@@ -14,7 +14,7 @@ export const COIN_LOW = 3;
 export async function spendCredit(req) {
   if (req.user.role === 'admin') return { refund: async () => {}, credits: null };
   const user = await User.findOneAndUpdate({ _id: req.user._id, credits: { $gte: 1 } }, { $inc: { credits: -1 } }, { new: true });
-  if (!user) throw new HttpError(402, 'কয়েন শেষ। কয়েনের জন্য অ্যাডমিনের সাথে যোগাযোগ করুন।');
+  if (!user) throw new HttpError(402, 'কয়েন শেষ। “Buy coins” থেকে কয়েন কিনুন।');
   if (user.credits === COIN_LOW - 1 || user.credits === 0)
     logActivity(req, 'coins.low', { type: 'user', id: user._id, label: user.email }, user.credits ? `Only ${user.credits} coins left` : 'No coins left');
   return {

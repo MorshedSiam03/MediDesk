@@ -17,6 +17,6 @@ export const MODULE_HOME = [
 ];
 
 // What a user with no coins left is told (in Bengali, everywhere it shows)
-export const NO_COINS = 'কয়েন শেষ — কয়েনের জন্য অ্যাডমিনের সাথে যোগাযোগ করুন';
+export const NO_COINS = 'কয়েন শেষ — নতুন কাজের জন্য কয়েন কিনুন';
 
 export const ROLE_LABEL = { admin: 'Admin', staff: 'Elite Member' }; // staff are shown as "Elite Member"

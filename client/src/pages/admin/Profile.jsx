@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import CoinRequestButton from '../../components/admin/CoinRequest';
+import { Link } from 'react-router-dom';
 import { useInstall, installApp } from '../../lib/pwa';
 import toast from 'react-hot-toast';
 import { AnimatePresence, m } from 'framer-motion';
@@ -128,8 +128,10 @@ function ProfileHero({ user, setUser }) {
       </div>
       {!admin && (
         <div className="relative mt-4 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs text-muted-foreground">Each new MiGRAMS form, medical report, Fill on Wafid or Wafid pay link uses 1 coin. Ask an admin for more.</p>
-          <CoinRequestButton className={`btn btn-sm ${coins < 3 ? 'btn-warning' : 'btn-outline border-base-300'}`} />
+          <p className="text-xs text-muted-foreground">Each new MiGRAMS form, medical report, Fill on Wafid or Wafid pay link uses 1 coin.</p>
+          <Link to="/coins" className={`btn btn-sm ${coins < 3 ? 'btn-warning' : 'btn-outline border-base-300'}`}>
+            <Coins className="size-4" /> Buy coins
+          </Link>
         </div>
       )}
     </Card>

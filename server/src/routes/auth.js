@@ -173,25 +173,6 @@ router.delete(
   })
 );
 
-// "Ask for coins": tells the admins (their bell and the Activity log). Once every 30 minutes at most.
-// { note } (optional, e.g. "20 coins, paid by bKash")
-const COIN_ASK_GAP = 30 * 60 * 1000;
-router.post(
-  '/me/coin-request',
-  protect,
-  asyncHandler(async (req, res) => {
-    if (req.user.role === 'admin') throw new HttpError(400, 'Admins do not need coins');
-    const note = String(req.body?.note ?? '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120);
-    const last = await ActivityLog.findOne({ user: req.user._id, action: 'coins.request', createdAt: { $gte: new Date(Date.now() - COIN_ASK_GAP) } }, 'createdAt').lean();
-    if (last) {
-      const mins = Math.max(1, Math.ceil((new Date(last.createdAt).getTime() + COIN_ASK_GAP - Date.now()) / 60000));
-      throw new HttpError(429, `আপনি একটু আগেই কয়েন চেয়েছেন। ${mins} মিনিট পর আবার চাইতে পারবেন।`);
-    }
-    await logActivity(req, 'coins.request', { type: 'user', id: req.user._id, label: req.user.email }, [`Has ${req.user.credits || 0} coins`, note].filter(Boolean).join(' · '));
-    res.json({ ok: true });
-  })
-);
-
 // My agency (MiGRAMS form section A): the default every new form of mine starts with
 router.put(
   '/me/agency',

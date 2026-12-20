@@ -3,7 +3,7 @@ import { NavLink, useLocation, useNavigate, useNavigationType } from 'react-rout
 import { AnimatePresence, m } from 'framer-motion';
 import { navHighlight, pageTransition } from '../../lib/motion';
 import { PageOutlet } from '../../components/PageRoutes';
-import { FaGauge, FaPassport, FaPlus, FaUsers, FaClockRotateLeft, FaUser, FaRightFromBracket, FaXmark, FaNotesMedical, FaPlaneDeparture, FaListUl } from 'react-icons/fa6';
+import { FaGauge, FaPassport, FaPlus, FaUsers, FaClockRotateLeft, FaUser, FaRightFromBracket, FaXmark, FaNotesMedical, FaPlaneDeparture, FaListUl, FaCoins, FaCartShopping } from 'react-icons/fa6';
 import TopBar from '../../components/TopBar';
 import MeAvatar from '../../components/MeAvatar';
 import { useAuth } from '../../context/AuthContext';
@@ -12,6 +12,22 @@ import Logo from '../../components/Logo';
 import useWafidFillLinks from '../../lib/useWafidFillLinks';
 import { useBookingAlerts } from '../../lib/bookingAlerts';
 import useLowCoins from '../../lib/useLowCoins';
+import api from '../../lib/api';
+import { useCoinOrderWatch, COIN_ORDERS_CHANGED } from '../../lib/coins';
+
+/** Admin: how many coin orders wait (the menu's badge), every minute and after each answer */
+function usePendingOrders(on) {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if (!on) return undefined;
+    const load = () => api.get('/coins/orders/pending-count').then((r) => setN(r.data.pending), () => {});
+    load();
+    const t = setInterval(() => document.visibilityState === 'visible' && load(), 60e3);
+    window.addEventListener(COIN_ORDERS_CHANGED, load);
+    return () => (clearInterval(t), window.removeEventListener(COIN_ORDERS_CHANGED, load));
+  }, [on]);
+  return n;
+}
 
 const NAV = [
   // Wafid booking is MediDesk's main work: it comes first, right under the dashboard
@@ -21,7 +37,9 @@ const NAV = [
   { to: '/migrams', label: 'MiGRAMS forms', icon: FaPassport, module: 'migrams', section: 'Forms' },
   { to: '/reports', label: 'Malaysia Report', icon: FaNotesMedical, module: 'reports', section: 'Forms' },
   { to: '/users', label: 'Users', icon: FaUsers, admin: true, section: 'Admin' },
+  { to: '/coin-orders', label: 'Coin orders', icon: FaCoins, admin: true, section: 'Admin', badge: 'coinOrders' },
   { to: '/activity', label: 'Activity log', icon: FaClockRotateLeft, admin: true, section: 'Admin' },
+  { to: '/coins', label: 'Buy coins', icon: FaCartShopping, staff: true, section: 'Account' },
   { to: '/profile', label: 'My profile', icon: FaUser, section: 'Account' },
 ];
 
@@ -41,7 +59,7 @@ function useTheme() {
 
 
 export default function Layout() {
-  const { user, logout } = useAuth();
+  const { user, logout, refreshUser } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [dark, toggleTheme] = useTheme();
@@ -51,6 +69,9 @@ export default function Layout() {
   useBookingAlerts(can(user, 'wafid'));
   // Few coins left: a note with a button that tells the admins
   useLowCoins(user);
+  // My coin order answered: the coins (or the reason) show at once
+  useCoinOrderWatch(user, refreshUser);
+  const badges = { coinOrders: usePendingOrders(isAdmin(user)) };
   // Phone menu: 'open', 'closing' (its slide-out animation is playing) or false
   const [menu, setMenu] = useState(false);
   const open = menu === 'open';
@@ -78,7 +99,7 @@ export default function Layout() {
   const pageKey = parts.length > 1 && parts[1] !== 'bookings' ? `${parts[0]}/item` : pathname;
 
   // Only what this user may use (an admin gives each user their parts on the Users page)
-  const items = NAV.filter((n) => (!n.admin || isAdmin(user)) && (!n.module || can(user, n.module)));
+  const items = NAV.filter((n) => (!n.admin || isAdmin(user)) && (!n.staff || !isAdmin(user)) && (!n.module || can(user, n.module)));
 
   // where: 'desk' or 'phone' — each sidebar has its own sliding highlight
   const sidebar = (where) => (
@@ -101,7 +122,7 @@ export default function Layout() {
         </div>
       )}
       <nav className="mt-4 flex-1 space-y-1 overflow-y-auto px-3">
-        {items.map(({ to, label, icon: Icon, end, section }, i) => (
+        {items.map(({ to, label, icon: Icon, end, section, badge }, i) => (
           <div key={to}>
           {section && section !== items[i - 1]?.section && <p className="px-3 pb-1 pt-4 text-[10px] font-semibold uppercase tracking-wider text-white/40">{section}</p>}
           <NavLink
@@ -119,6 +140,7 @@ export default function Layout() {
                 {isActive && <m.span layoutId={`nav-active-${where}`} transition={navHighlight} className="absolute inset-0 rounded-xl bg-white/15 shadow-inner" style={{ borderRadius: 12 }} />}
                 <Icon className="relative size-4 shrink-0" />
                 <span className="relative">{label}</span>
+                {badge && badges[badge] > 0 && <span className="relative ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-amber-400 px-1.5 text-[11px] font-bold text-amber-950">{badges[badge]}</span>}
               </>
             )}
           </NavLink>

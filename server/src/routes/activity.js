@@ -9,7 +9,7 @@ const router = Router();
 router.use(protect, adminOnly);
 
 // What needs an admin's eye: wrong passwords, blocked logins, devices logged out, deletions, logins from a new IP
-const ALERT_ACTIONS = ['auth.login_failed', 'auth.login_blocked', 'auth.logout_all', 'auth.logout_device', 'auth.password_change', 'coins.low', 'coins.request'];
+const ALERT_ACTIONS = ['auth.login_failed', 'auth.login_blocked', 'auth.logout_all', 'auth.logout_device', 'auth.password_change', 'coins.low', 'coins.order'];
 const ALERT = { $or: [{ action: { $in: ALERT_ACTIONS } }, { action: /\.delete$/ }, { details: /^New IP/ }] };
 
 // The kind chips on the Activity log page
