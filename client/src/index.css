@@ -73,6 +73,8 @@
 
 /* short: a short window (e.g. a 1366×768 laptop, about 650 px tall inside the browser) */
 @custom-variant short (@media (max-height: 740px));
+/* dark: follows MediDesk's own theme switch (not the computer's setting) */
+@custom-variant dark (&:where([data-theme=medidesk-dark], [data-theme=medidesk-dark] *));
 
 @theme {
   --font-sans: "Plus Jakarta Sans", "Hind Siliguri", ui-sans-serif, system-ui, sans-serif;

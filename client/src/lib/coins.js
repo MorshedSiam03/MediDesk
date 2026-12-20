@@ -6,12 +6,12 @@ import { isAdmin } from './roles';
 
 // Buying coins: the payment ways, order states, and a watch that tells the buyer when an admin answers
 
-/** Payment ways: their name and colour (text on the colour is white) */
+/** Payment ways: their name, logo and colour (text on the colour is white) */
 export const METHOD = {
-  bkash: { label: 'bKash', color: '#E2136E' },
-  nagad: { label: 'Nagad', color: '#EC1C24' },
-  rocket: { label: 'Rocket', color: '#8C3494' },
-  upay: { label: 'Upay', color: '#0054A6' },
+  bkash: { label: 'bKash', color: '#E2136E', logo: '/pay/bkash.png' },
+  nagad: { label: 'Nagad', color: '#EC1C24', logo: '/pay/nagad.png' },
+  rocket: { label: 'Rocket', color: '#8C3494', logo: '/pay/rocket.png' },
+  upay: { label: 'Upay', color: '#0054A6', logo: '/pay/upay.png' },
 };
 /** How the money is sent to that number */
 export const SEND_TYPE = {

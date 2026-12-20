@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Coins, Copy, Check, Minus, Plus, Sparkles, Clock, CircleCheck, CircleX, Ban, ShieldCheck, Smartphone, Hash, Send, Timer, Info } from 'lucide-react';
+import { Coins, Copy, Check, CircleCheckBig, Minus, Plus, Sparkles, Clock, CircleCheck, CircleX, Ban, ShieldCheck, Smartphone, Hash, Send, Timer, Info } from 'lucide-react';
 import api, { errMsg } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { isAdmin } from '../../lib/roles';
 import { fmtDate, fmtClock } from '../../lib/format';
 import { METHOD, SEND_TYPE, STATUS, taka, COINS_CHANGED } from '../../lib/coins';
 import { PageHeader } from '../../components/admin/ui';
+import PayLogo from '../../components/admin/PayLogo';
 
 /** Copy a value: ✓ for 1.5 s */
 function CopyChip({ text, label }) {
@@ -78,9 +79,7 @@ function MyOrders({ orders, onCancel }) {
         {orders.map((o) => (
           <li key={o._id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center">
             <div className="flex min-w-0 flex-1 items-center gap-3">
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl text-xs font-bold text-white" style={{ background: METHOD[o.method]?.color }}>
-                {METHOD[o.method]?.label.slice(0, 2)}
-              </span>
+              <PayLogo m={o.method} className="h-8 max-w-16" chip="grid w-16 place-items-center dark:rounded-lg dark:bg-white dark:py-1" />
               <div className="min-w-0">
                 <p className="flex flex-wrap items-center gap-2 font-semibold">
                   {o.status === 'approved' && o.coinsGiven !== o.coins ? `${o.coinsGiven} coins (ordered ${o.coins})` : `${o.coins} coins`}
@@ -292,28 +291,33 @@ export default function BuyCoins() {
             </Step>
 
             <Step n="2" title="Send the money" sub="Choose how you pay, then send the exact amount">
-              <div className="flex flex-wrap gap-2">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {s.methods.map((m) => {
                   const on = method === m.key;
+                  const c = METHOD[m.key].color;
                   return (
                     <button
                       key={m.key}
                       type="button"
                       onClick={() => setMethod(m.key)}
                       aria-pressed={on}
-                      className={`press btn h-auto min-h-11 rounded-xl border-2 px-5 font-bold ${on ? 'text-white' : 'border-base-300 bg-base-100'}`}
-                      style={on ? { background: METHOD[m.key].color, borderColor: METHOD[m.key].color } : { color: METHOD[m.key].color }}
+                      aria-label={METHOD[m.key].label}
+                      className={`press relative flex h-24 flex-col items-center justify-center gap-1.5 rounded-2xl border-2 bg-white px-3 transition ${on ? 'shadow-lg' : 'border-base-300 hover:border-base-content/20 hover:shadow-sm'}`}
+                      style={on ? { borderColor: c, boxShadow: `0 8px 24px -10px ${c}88, 0 0 0 4px ${c}1f` } : undefined}
                     >
-                      {METHOD[m.key].label}
+                      {on && <CircleCheckBig className="absolute right-2 top-2 size-5" style={{ color: c }} />}
+                      <img src={METHOD[m.key].logo} alt="" className="h-10 w-auto max-w-[85%] object-contain" draggable="false" />
+                      <span className="text-[11px] font-semibold text-slate-500">{SEND_TYPE[m.type].label}</span>
                     </button>
                   );
                 })}
               </div>
               {pay && (
                 <div className="mt-4 overflow-hidden rounded-2xl border-2" style={{ borderColor: `${METHOD[pay.key].color}55` }}>
-                  <div className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm font-semibold text-white" style={{ background: METHOD[pay.key].color }}>
-                    <span>
-                      {METHOD[pay.key].label} · {SEND_TYPE[pay.type].label}
+                  <div className="flex items-center justify-between gap-3 bg-white px-4 py-2.5 text-sm font-semibold" style={{ color: METHOD[pay.key].color, backgroundImage: `linear-gradient(90deg, ${METHOD[pay.key].color}14, ${METHOD[pay.key].color}05)`, borderBottom: `1px solid ${METHOD[pay.key].color}33` }}>
+                    <span className="flex items-center gap-3">
+                      <PayLogo m={pay.key} className="h-8" chip="" />
+                      {SEND_TYPE[pay.type].label}
                     </span>
                     <span className="opacity-90">{pay.type === 'personal' ? 'Personal' : pay.type === 'agent' ? 'Agent' : 'Merchant'}</span>
                   </div>

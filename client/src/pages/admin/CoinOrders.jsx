@@ -4,6 +4,7 @@ import { Coins, Clock, Wallet, TrendingUp, CircleCheck, CircleX, Ban, Search, Se
 import api, { errMsg } from '../../lib/api';
 import { fmtDate, fmtClock } from '../../lib/format';
 import { METHOD, SEND_TYPE, STATUS, taka, COIN_ORDERS_CHANGED } from '../../lib/coins';
+import PayLogo from '../../components/admin/PayLogo';
 import { PageHeader, StatCard, Pagination, AnimatedModal, Empty, Field } from '../../components/admin/ui';
 
 const TABS = [
@@ -38,11 +39,7 @@ function CopyText({ text, mono }) {
 }
 
 function MethodTag({ m }) {
-  return (
-    <span className="inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-bold text-white" style={{ background: METHOD[m]?.color }}>
-      {METHOD[m]?.label}
-    </span>
-  );
+  return <PayLogo m={m} className="h-6" chip="inline-flex align-middle dark:rounded-md dark:bg-white dark:px-1.5 dark:py-0.5" />;
 }
 
 /** One order: who, how many, how they paid; Approve / Reject while it waits */
@@ -296,9 +293,7 @@ function SettingsModal({ open, onClose }) {
               {f.methods.map((m) => (
                 <div key={m.key} className="grid grid-cols-[auto_5.5rem_1fr] items-center gap-2 rounded-xl border border-base-300 p-2 sm:grid-cols-[auto_6rem_1fr_10rem]">
                   <input type="checkbox" className="toggle toggle-sm toggle-success" checked={m.on} onChange={(e) => setM(m.key, 'on', e.target.checked)} aria-label={`${METHOD[m.key].label} on`} />
-                  <span className="font-bold" style={{ color: METHOD[m.key].color }}>
-                    {METHOD[m.key].label}
-                  </span>
+                  <PayLogo m={m.key} className="h-7 max-w-20" chip="grid h-9 place-items-center dark:rounded-lg dark:bg-white dark:px-1" />
                   <input className="input input-sm w-full font-mono" inputMode="tel" placeholder="01XXXXXXXXX" value={m.number} onChange={(e) => setM(m.key, 'number', e.target.value.replace(/\D/g, '').slice(0, 11))} />
                   <select className="select select-sm col-span-3 w-full sm:col-span-1" value={m.type} onChange={(e) => setM(m.key, 'type', e.target.value)} aria-label="How to send">
                     {Object.entries(SEND_TYPE).map(([k, t]) => (
