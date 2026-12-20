@@ -6,8 +6,8 @@ import { askGeminiJson, geminiKeySet, STRONG_MODELS } from './gemini.js';
 export const wafidAiEnabled = geminiKeySet;
 
 const FIELDS = {
-  surname: 'The "Surname" field exactly as printed, e.g. "RAHIM"',
-  givenNames: 'The "Given Name(s)" field exactly as printed, e.g. "MD ABDUR"',
+  surname: 'The "Surname" field exactly as printed, e.g. "RAHIM". "" if the passport has no surname',
+  givenNames: 'The "Given Name(s)" field exactly as printed, e.g. "MD ABDUR". "" if that field is empty or missing: many passports have only one name. Never copy the surname here',
   passportNumber: 'Passport number, e.g. "A12345678"',
   dateOfBirth: 'Date of birth converted to DD/MM/YYYY',
   sex: '"M" or "F"',
@@ -15,13 +15,15 @@ const FIELDS = {
   dateOfExpiry: 'Date of expiry converted to DD/MM/YYYY',
   placeOfIssue: 'Issuing authority / place of issue as printed, e.g. "DIP/DHAKA"',
   personalNumber: '"Personal No." (the National ID number), digits only, or ""',
-  mrzLine1: 'First MRZ line at the bottom exactly as printed (44 chars, with < fillers), or ""',
+  mrzLine1: 'First MRZ line at the bottom exactly as printed, every character (44 chars, with all < fillers), or "". With no given names it is the surname followed only by < fillers',
   mrzLine2: 'Second MRZ line exactly as printed (44 chars), or ""',
 };
 
 const PROMPT = `This is the data page of a passport (photo, details and 2 MRZ lines at the bottom).
 Return JSON with only these fields. Copy the text exactly as printed, in CAPITAL letters, English only.
 Use "" for anything not visible. Do not guess or invent anything.
+Names: read each field on its own. A passport with only one name has an empty "Given Name(s)" (or "Surname"):
+return "" for the empty one. Never fill one name field with the other's text.
 ${Object.entries(FIELDS)
   .map(([k, v]) => `- ${k}: ${v}`)
   .join('\n')}`;
@@ -110,13 +112,25 @@ export function toCandidate(r) {
     const t = up(v);
     if (t) out[k] = t;
   };
-  // Surname = last name, Given names = first name (never guessed from a full name)
-  set('lastName', pickName(up(r.surname), names.surname, names.cut));
-  set('firstName', pickName(up(r.givenNames), names.givenNames, names.cut));
-  // A passport with only one name: Wafid takes "." for the one that is not there
-  if (out.lastName || out.firstName) {
-    out.lastName ||= '.';
-    out.firstName ||= '.';
+  // Surname = last name, Given names = first name (never guessed from a full name).
+  // MRZ line 1 read and not cut short: it decides both, and an empty part means the passport has no such
+  // name (Wafid takes "." for it), even when the AI's printed reading put a name there (it sometimes
+  // repeats the surname as the given names).
+  const mrzNames = Boolean(names.surname || names.givenNames);
+  const aiLast = up(r.surname), aiFirst = up(r.givenNames);
+  if (mrzNames && !names.cut) {
+    out.lastName = names.surname || '.';
+    out.firstName = names.givenNames || '.';
+  } else {
+    set('lastName', pickName(aiLast, names.surname, names.cut));
+    set('firstName', pickName(aiFirst, names.givenNames, names.cut));
+    // No MRZ to go by, and the same text in both: the AI repeated the one name the passport has
+    if (!mrzNames && out.lastName && out.lastName === out.firstName) out.firstName = '.';
+    // A passport with only one name: Wafid takes "." for the one that is not there
+    if (out.lastName || out.firstName) {
+      out.lastName ||= '.';
+      out.firstName ||= '.';
+    }
   }
   // A value the MRZ check digit confirms is right (more reliable than the AI's reading)
   set('passportNumber', mrz.passportNumber || String(r.passportNumber || '').replace(/\s/g, ''));
@@ -137,9 +151,12 @@ export function toCandidate(r) {
   const pnOk = Boolean(mrz.passportNumber) && aiPn === mrz.passportNumber && out.passportNumber === mrz.passportNumber;
   // Names: the printed name = the MRZ line's (no check digit there, so both must say the same).
   // A long name cut short in the MRZ: the printed one must start with it.
-  const nameOk = (ai, m) => {
+  const nameOk = (ai, m, other) => {
     if (!names.surname && !names.givenNames) return false; // no MRZ name read
     const a = letters(ai), b = letters(m);
+    // The MRZ has no such name: right when the printed field is empty too, or only repeats the other name
+    // (the AI's mistake, not a second name), and the other name checks out
+    if (!b && !names.cut) return letters(other.ai) === letters(other.m) && letters(other.m).length > 0 && (!a || a === letters(other.m));
     return names.cut ? a.startsWith(b) && b.length > 0 : a === b;
   };
   // The other fields: the printed text and the MRZ (with its check digit) must say the same
@@ -152,8 +169,8 @@ export function toCandidate(r) {
   const nidOk = Boolean(m) && Boolean(out.nationalId) && (aiNid === m || (aiNid.length > m.length && aiNid.startsWith(m) && out.nationalId === aiNid));
   const verified = {
     passportNumber: pnOk,
-    lastName: pnOk && nameOk(r.surname, names.surname),
-    firstName: pnOk && nameOk(r.givenNames, names.givenNames),
+    lastName: pnOk && nameOk(r.surname, names.surname, { ai: r.givenNames, m: names.givenNames }),
+    firstName: pnOk && nameOk(r.givenNames, names.givenNames, { ai: r.surname, m: names.surname }),
     dateOfBirth: Boolean(mrz.dateOfBirth) && toDdMmYyyy(r.dateOfBirth) === mrz.dateOfBirth,
     gender: Boolean(mrz.sex) && aiSex === mrz.sex,
     passportExpiryDate: expOk,
