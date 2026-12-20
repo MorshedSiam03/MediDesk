@@ -358,12 +358,15 @@ function BookingSkeleton() {
 // An expired row is a faded "shadow" (45%): when its time runs out it fades there slowly.
 const rowIn = (i, gone) => ({
   initial: { opacity: 0, y: 6 },
-  animate: { opacity: gone ? 0.45 : 1, y: 0, transition: { duration: DURATION.base, ease: EASE, delay: Math.min(i, 15) * 0.03, opacity: { duration: gone ? 0.7 : DURATION.base, ease: EASE, delay: Math.min(i, 15) * 0.03 } } },
+  animate: { opacity: 1, y: 0, transition: { duration: DURATION.base, ease: EASE, delay: Math.min(i, 15) * 0.03, opacity: { duration: gone ? 0.7 : DURATION.base, ease: EASE, delay: Math.min(i, 15) * 0.03 } } },
   exit: { opacity: 0, transition: { duration: DURATION.fast, ease: EASE } },
 });
 
-/** The cyan bar that slides in at the left of a row under the mouse */
-const Accent = () => <span aria-hidden="true" className="pointer-events-none absolute inset-y-1.5 left-0 w-1 -translate-x-full rounded-r-full bg-cyan-400 opacity-0 transition duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0 group-hover:opacity-100" />;
+/** The bar at the left of every row, in the colour of its state (Complete green, open blue, expired grey); wider under the mouse */
+const STRIPE = { complete: 'bg-success', expired: 'bg-base-content/25', open: 'bg-info' };
+const Accent = ({ tone = 'open' }) => (
+  <span aria-hidden="true" className={`pointer-events-none absolute inset-y-2 left-0 w-1 rounded-r-full transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:w-1.5 ${STRIPE[tone] || STRIPE.open}`} />
+);
 
 /** Wafid showed this link's slip or its medical center */
 function Complete() {
@@ -610,8 +613,8 @@ export default function WafidBookings() {
         ) : (
           <>
             {/* Computer: table */}
-            <div className="hidden overflow-x-auto xl:block">
-              <table className="table">
+            <div className="hidden overflow-x-auto bg-base-200/60 px-2 pb-2 xl:block">
+              <table className="table border-separate border-spacing-x-0 border-spacing-y-2 [&_td]:px-3 [&_th]:px-3 [&_thead_th]:pb-1 [&_thead_th]:text-[11px] [&_thead_th]:font-semibold [&_thead_th]:uppercase [&_thead_th]:tracking-wider [&_thead_th]:text-base-content/50 [&_tbody_tr]:border-0">
                 <thead>
                   <tr>
                     <th>Candidate</th>
@@ -631,9 +634,9 @@ export default function WafidBookings() {
                     const gone = status === 'expired';
                     const open = !status && left > 0;
                     return (
-                    <motion.tr key={b._id} layout="position" {...rowIn(i, gone)} className={`group ${gone ? 'grayscale' : 'hover'}`}>
+                    <motion.tr key={b._id} layout="position" {...rowIn(i, gone)} className={`group [&>td]:border-y [&>td]:border-base-300 [&>td]:transition-colors [&>td:first-child]:rounded-l-xl [&>td:first-child]:border-l [&>td:last-child]:rounded-r-xl [&>td:last-child]:border-r hover:[&>td]:border-primary/40 ${gone ? 'grayscale [&>td]:bg-base-100/55 [&>td]:text-base-content/55 [&>td>*]:opacity-60' : '[&>td]:bg-base-100'}`}>
                       <td className="relative max-w-[18rem] font-medium">
-                        <Accent />
+                        <Accent tone={status || 'open'} />
                         <span className="flex items-center gap-2">
                           <span className="truncate">{nameOf(b)}</span>
                           {open && <ActiveBadge />}
@@ -677,7 +680,7 @@ export default function WafidBookings() {
                       </td>
                       )}
                       {admin && show('by') && (
-                        <td className="text-sm">
+                        <td className="min-w-24 px-2 text-sm">
                           {b.createdBy?.name || 'Deleted user'}
                           {b.createdBy?.email && <div className="hidden text-xs text-base-content/50 2xl:block">{b.createdBy.email}</div>}
                         </td>
@@ -697,7 +700,7 @@ export default function WafidBookings() {
             </div>
 
             {/* Phone: cards */}
-            <ul className="divide-y divide-base-300 xl:hidden">
+            <ul className="space-y-2 bg-base-200/40 p-2 xl:hidden">
               <AnimatePresence initial={true}>
               {data.items.map((b, i) => {
                 const left = leftOf(b, now);
@@ -705,8 +708,8 @@ export default function WafidBookings() {
                 const gone = status === 'expired';
                 const open = !status && left > 0;
                 return (
-                <motion.li key={b._id} layout="position" {...rowIn(i, gone)} className={`group relative flex items-center gap-3 p-3 ${gone ? 'grayscale' : ''}`}>
-                  <Accent />
+                <motion.li key={b._id} layout="position" {...rowIn(i, gone)} className={`group relative flex items-center gap-3 overflow-hidden rounded-xl border border-base-300 bg-base-100 py-3 pl-4 pr-3 shadow-sm ${gone ? 'grayscale [&>*:not([aria-hidden])]:opacity-60' : ''}`}>
+                  <Accent tone={status || 'open'} />
                   <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
                     <FaLink />
                   </span>
