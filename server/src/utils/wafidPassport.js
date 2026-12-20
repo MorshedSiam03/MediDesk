@@ -48,9 +48,16 @@ function fromLine2(line2) {
   if (l[20] === 'M' || l[20] === 'F') out.sex = l[20];
   const exp = l.slice(21, 27);
   if (/^\d{6}$/.test(exp) && checkDigit(exp) === l[27]) out.dateOfExpiry = mrzDay(exp, true);
-  // Positions 29-42: personal number (the NID number in Bangladeshi passports), 43: its check digit
-  const pno = l.slice(28, 42).replace(/</g, '');
-  if (/^\d{10,14}$/.test(pno) && checkDigit(l.slice(28, 42)) === l[42]) out.personalNumber = pno;
+  // Positions 29-42: personal number (the NID number in Bangladeshi passports), 43: its check digit, 44: the
+  // whole line's. The digits are read from where the field starts, not by counting the < fillers after them
+  // (a reading often has one too many or too few), and the check digit is the one before the last.
+  const pno = (/^(\d{10,14})/.exec(l.slice(28)) || [])[1];
+  if (pno) {
+    const field = (pno + '<'.repeat(14)).slice(0, 14);
+    const ck = l.length === 44 ? l[42] : l[l.length - 2];
+    if (checkDigit(field) === ck) out.personalNumber = pno;
+    else out.personalNumberSeen = pno; // in the MRZ, check digit not confirmed
+  }
   return out;
 }
 
@@ -165,13 +172,22 @@ export function toCandidate(r) {
   const expOk = Boolean(mrz.dateOfExpiry) && aiExp === mrz.dateOfExpiry;
   // Issue date (not in the MRZ): a passport runs 5 or 10 years, so it must fit the verified expiry date
   const issueOk = expOk && Boolean(out.passportIssueDate) && fitsTerm(out.passportIssueDate, out.passportExpiryDate);
-  // National ID: the MRZ's personal number (check digit right) = the printed one (a 17-digit one starts with it)
-  const nidOk = Boolean(m) && Boolean(out.nationalId) && (aiNid === m || (aiNid.length > m.length && aiNid.startsWith(m) && out.nationalId === aiNid));
+  // National ID, verified when
+  //  - the MRZ's personal number (check digit right) = the printed one (a 17-digit one starts with it), or
+  //  - the MRZ's digits (check digit not confirmed) say exactly what is printed: two readings agree, or
+  //  - a 17-digit NID (the old kind) starts with the birth year, and the date of birth is verified by the MRZ
+  const seen = mrz.personalNumberSeen;
+  const dobOk = Boolean(mrz.dateOfBirth) && toDdMmYyyy(r.dateOfBirth) === mrz.dateOfBirth;
+  const nidOk =
+    Boolean(out.nationalId) &&
+    ((Boolean(m) && (aiNid === m || (aiNid.length > m.length && aiNid.startsWith(m) && out.nationalId === aiNid))) ||
+      (Boolean(seen) && out.nationalId === aiNid && (aiNid === seen || (aiNid.length > seen.length && aiNid.startsWith(seen)))) ||
+      (aiNid.length === 17 && out.nationalId === aiNid && dobOk && aiNid.startsWith(mrz.dateOfBirth.slice(6))));
   const verified = {
     passportNumber: pnOk,
     lastName: pnOk && nameOk(r.surname, names.surname, { ai: r.givenNames, m: names.givenNames }),
     firstName: pnOk && nameOk(r.givenNames, names.givenNames, { ai: r.surname, m: names.surname }),
-    dateOfBirth: Boolean(mrz.dateOfBirth) && toDdMmYyyy(r.dateOfBirth) === mrz.dateOfBirth,
+    dateOfBirth: dobOk,
     gender: Boolean(mrz.sex) && aiSex === mrz.sex,
     passportExpiryDate: expOk,
     passportIssueDate: issueOk,
