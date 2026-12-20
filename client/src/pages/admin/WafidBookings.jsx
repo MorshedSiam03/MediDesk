@@ -115,7 +115,7 @@ function RefLine({ b, onSave }) {
     return (
       <input
         autoFocus
-        className="input input-xs mt-1 w-full max-w-[14rem]"
+        className="input input-xs mt-1 w-full max-w-56"
         value={val}
         maxLength={80}
         placeholder="Reference, e.g. Morshed"
@@ -653,12 +653,12 @@ export default function WafidBookings() {
                       {show('link') && (
                       <td>
                         {gone ? (
-                          <span className="block max-w-[8.5rem] truncate font-mono text-xs line-through 2xl:max-w-[18rem]" title="Expired">
+                          <span className="block max-w-34 truncate font-mono text-xs line-through 2xl:max-w-[18rem]" title="Expired">
                             {String(b.payLink || '').replace(/^https:\/\/(www\.)?/, '')}
                           </span>
                         ) : (
                         <div className="flex items-center gap-1.5">
-                          <a href={b.payLink} target="_blank" rel="noopener noreferrer" className="link link-primary max-w-[8.5rem] truncate font-mono text-xs 2xl:max-w-[18rem]" title={b.payLink}>
+                          <a href={b.payLink} target="_blank" rel="noopener noreferrer" className="link link-primary max-w-34 truncate font-mono text-xs 2xl:max-w-[18rem]" title={b.payLink}>
                             {String(b.payLink || '').replace(/^https:\/\/(www\.)?/, '')}
                           </a>
                           <CopyButton text={b.payLink} />

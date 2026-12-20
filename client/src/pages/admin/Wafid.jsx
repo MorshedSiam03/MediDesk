@@ -435,7 +435,7 @@ function FillFlash({ flash, children }) {
       {children}
       {flash && (
         <span key={flash.id} aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ '--fill-delay': `${flash.delay}ms` }}>
-          <span className="fill-cover absolute inset-[2px] rounded-[calc(var(--radius-field)-2px)] bg-base-100" />
+          <span className="fill-cover absolute inset-0.5 rounded-[calc(var(--radius-field)-2px)] bg-base-100" />
           <span className="fill-glow absolute inset-0 rounded-field" />
         </span>
       )}
@@ -1020,8 +1020,8 @@ export default function Wafid() {
       <section className="hero-surface hero-rise relative mb-5 overflow-hidden rounded-3xl p-5 text-white shadow-lg md:p-6">
         <div aria-hidden className="pointer-events-none absolute inset-0">
           <span className="hero-drift absolute -left-10 top-1/2 size-72 rounded-full bg-cyan-400/15 blur-3xl" />
-          <span className="hero-spin absolute -right-16 -top-16 size-56 rounded-full border-[28px] border-dashed border-white/[0.06]" />
-          <span className="absolute inset-0 bg-[radial-gradient(rgb(255_255_255/0.07)_1px,transparent_1px)] bg-[size:18px_18px] [mask-image:linear-gradient(90deg,transparent,black_60%)]" />
+          <span className="hero-spin absolute -right-16 -top-16 size-56 rounded-full border-28 border-dashed border-white/6" />
+          <span className="absolute inset-0 bg-[radial-gradient(rgb(255_255_255/0.07)_1px,transparent_1px)] bg-size-[18px_18px] mask-[linear-gradient(90deg,transparent,black_60%)]" />
         </div>
         <div className="relative flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
           <div className="flex min-w-0 items-start gap-4">
@@ -1097,7 +1097,7 @@ export default function Wafid() {
               onClick={() => fileRef.current?.click()}
               disabled={st.status === 'scanning'}
             >
-              {st.status === 'scanning' ? <span className="loading loading-spinner loading-xs" /> : <LuScanLine className="size-[18px] opacity-80" />} Upload Passport &amp; Auto-Fill
+              {st.status === 'scanning' ? <span className="loading loading-spinner loading-xs" /> : <LuScanLine className="size-4.5 opacity-80" />} Upload Passport &amp; Auto-Fill
             </button>
             <NextButton className="btn-sm btn-ghost" onClick={next} title="Clear for the next candidate" />
             <input
@@ -1154,7 +1154,7 @@ export default function Wafid() {
         <motion.div animate={formFade} className={`grid gap-5 p-5 ${withImage ? 'lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]' : ''}`}>
           {withImage && (
             <div className="lg:sticky lg:top-20 lg:self-start">
-              <ImageViewer urls={scan.previews} busy={st.status === 'scanning'} scanLabel="AI reading passport..." scanSweep onRescan={scan.rescan} boxClass="h-[26rem] lg:h-[calc(100vh-13rem)]" />
+              <ImageViewer urls={scan.previews} busy={st.status === 'scanning'} scanLabel="AI reading passport..." scanSweep onRescan={scan.rescan} boxClass="h-104 lg:h-[calc(100vh-13rem)]" />
             </div>
           )}
 
@@ -1211,7 +1211,7 @@ export default function Wafid() {
                     // Counting down: a magic glow sweeps in from the left with sparkles at its edge; the label turns white behind it
                     <button
                       type="button"
-                      className="btn btn-sm magic-tank relative w-full min-w-[8.5rem] overflow-hidden sm:w-auto"
+                      className="btn btn-sm magic-tank relative w-full min-w-34 overflow-hidden sm:w-auto"
                       aria-disabled="true"
                       onClick={(e) => e.preventDefault()}
                       title={`Getting Wafid ready — opens in ${linkLeft} sec`}
@@ -1235,7 +1235,7 @@ export default function Wafid() {
                     </button>
                   ) : (
                     <PayLinkButton
-                      className="w-full min-w-[8.5rem] sm:w-auto sm:min-w-[10.5rem]"
+                      className="w-full min-w-34 sm:w-auto sm:min-w-42"
                       ready={payReady}
                       blocked={busy}
                       loading={saving}
@@ -1271,7 +1271,7 @@ export default function Wafid() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: DURATION.fast, ease: EASE }}
-            className="pointer-events-none fixed inset-0 z-[80] bg-primary/15 p-3 backdrop-blur-sm sm:p-5"
+            className="pointer-events-none fixed inset-0 z-80 bg-primary/15 p-3 backdrop-blur-sm sm:p-5"
           >
             <div className="grid h-full place-items-center rounded-3xl border-[3px] border-dashed border-primary bg-base-100/60">
               <div className="drop-pulse text-center">

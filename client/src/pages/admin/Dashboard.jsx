@@ -85,9 +85,9 @@ function Trend({ now, before }) {
 function Spark({ days, k }) {
   const max = Math.max(1, ...days.map((d) => d[k]));
   return (
-    <div className="flex h-8 items-end gap-[2px]" aria-hidden>
+    <div className="flex h-8 items-end gap-0.5" aria-hidden>
       {days.map((d, i) => (
-        <span key={d.date} className="flex-1 rounded-t-[2px]" style={{ height: `${Math.max(8, (d[k] / max) * 100)}%`, background: KINDS[k].color, opacity: d[k] ? (i === days.length - 1 ? 1 : 0.55) : 0.15 }} />
+        <span key={d.date} className="flex-1 rounded-t-xs" style={{ height: `${Math.max(8, (d[k] / max) * 100)}%`, background: KINDS[k].color, opacity: d[k] ? (i === days.length - 1 ? 1 : 0.55) : 0.15 }} />
       ))}
     </div>
   );
@@ -212,7 +212,7 @@ function DaysChart({ days, kinds }) {
                 <span key={g} className="absolute inset-x-0 border-t border-base-300/60" style={{ bottom: `${(g / top) * 100}%` }} />
               ))}
             </div>
-            <div className="absolute inset-0 flex gap-[3px] sm:gap-1.5" onMouseLeave={() => setHover(null)}>
+            <div className="absolute inset-0 flex gap-0.75 sm:gap-1.5" onMouseLeave={() => setHover(null)}>
               {days.map((d, i) => {
                 const t = total(d);
                 const last = i === days.length - 1;
@@ -228,7 +228,7 @@ function DaysChart({ days, kinds }) {
                   >
                     <div className="relative flex-1">
                       {/* Segments: a 2px surface gap between them, the top end rounded */}
-                      <div className="absolute inset-x-[15%] bottom-0 flex flex-col-reverse gap-[2px]" style={{ height: `${(t / top) * 100}%` }}>
+                      <div className="absolute inset-x-[15%] bottom-0 flex flex-col-reverse gap-0.5" style={{ height: `${(t / top) * 100}%` }}>
                         {shown.map((k, j) =>
                           d[k] ? (
                             <motion.span
@@ -236,7 +236,7 @@ function DaysChart({ days, kinds }) {
                               initial={reducedMotion() ? false : { scaleY: 0 }}
                               animate={{ scaleY: 1 }}
                               transition={{ duration: 0.5, delay: i * 0.025, ease: EASE }}
-                              className={`block w-full origin-bottom ${shown.slice(j + 1).some((x) => d[x]) ? '' : 'rounded-t-[4px]'}`}
+                              className={`block w-full origin-bottom ${shown.slice(j + 1).some((x) => d[x]) ? '' : 'rounded-t-sm'}`}
                               style={{ flexGrow: d[k], flexBasis: 0, background: KINDS[k].color }}
                             />
                           ) : null
@@ -455,7 +455,7 @@ function Leaders({ leaders, kinds }) {
                 <p className="truncate text-sm font-semibold">{u.name}</p>
                 <p className="shrink-0 text-sm font-bold tabular-nums">{u.total}</p>
               </div>
-              <div className="mt-1 flex h-1.5 gap-[2px] overflow-hidden rounded-full" style={{ width: `${Math.max(8, (u.total / max) * 100)}%` }} title={kinds.map((k) => `${KINDS[k].short}: ${u[k]}`).join(' · ')}>
+              <div className="mt-1 flex h-1.5 gap-0.5 overflow-hidden rounded-full" style={{ width: `${Math.max(8, (u.total / max) * 100)}%` }} title={kinds.map((k) => `${KINDS[k].short}: ${u[k]}`).join(' · ')}>
                 {kinds.map((k) => (u[k] ? <span key={k} style={{ flexGrow: u[k], background: KINDS[k].color }} /> : null))}
               </div>
             </div>
@@ -498,7 +498,7 @@ export default function Dashboard() {
       <section className="hero-surface hero-rise relative overflow-hidden rounded-3xl p-6 text-white shadow-lg md:p-8">
         <div aria-hidden className="pointer-events-none absolute inset-0">
           <span className="hero-drift absolute -left-10 top-1/2 size-72 rounded-full bg-cyan-400/15 blur-3xl" />
-          <span className="hero-spin absolute -right-16 -top-16 size-56 rounded-full border-[28px] border-dashed border-white/[0.06]" />
+          <span className="hero-spin absolute -right-16 -top-16 size-56 rounded-full border-28 border-dashed border-white/6" />
           <svg viewBox="0 0 400 80" className="absolute bottom-3 right-0 w-1/2 text-cyan-300/25" fill="none">
             <path className="pulse-line" d="M0 40h120l14-26 18 52 16-40 12 14h220" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
           </svg>

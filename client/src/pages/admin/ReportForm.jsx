@@ -441,7 +441,7 @@ function LivePreview({ report, onClose, onOpenFull }) {
   }, [key]);
 
   return (
-    <aside className="fixed inset-0 z-40 flex flex-col bg-base-200 xl:inset-y-0 xl:left-auto xl:right-0 xl:w-[460px] xl:border-l xl:border-base-300 xl:shadow-2xl 2xl:w-[560px]">
+    <aside className="fixed inset-0 z-40 flex flex-col bg-base-200 xl:inset-y-0 xl:left-auto xl:right-0 xl:w-115 xl:border-l xl:border-base-300 xl:shadow-2xl 2xl:w-140">
       <div className="flex items-center gap-2 border-b border-base-300 bg-base-100 px-4 py-3">
         <FaEye className="text-primary" />
         <h2 className="font-display font-bold">Live preview</h2>
@@ -462,7 +462,7 @@ function LivePreview({ report, onClose, onOpenFull }) {
         {pdf ? (
           <PdfPage data={pdf} />
         ) : (
-          <div className="grid aspect-[612/792] w-full place-items-center rounded-sm bg-base-100 shadow-lg ring-1 ring-base-300">
+          <div className="grid aspect-612/792 w-full place-items-center rounded-sm bg-base-100 shadow-lg ring-1 ring-base-300">
             <span className="loading loading-spinner loading-md text-primary" />
           </div>
         )}
@@ -744,12 +744,12 @@ export default function ReportForm() {
   const ticked = DISEASES.filter(([k]) => r.results[k]).length;
 
   return (
-    <div className={`pb-4 ${live ? 'xl:pr-[476px] 2xl:pr-[576px]' : ''}`}>
+    <div className={`pb-4 ${live ? 'xl:pr-119 2xl:pr-144' : ''}`}>
       {/* Hero */}
       <section className="hero-surface hero-rise relative mb-6 overflow-hidden rounded-3xl p-5 text-white shadow-lg md:p-7">
         <div aria-hidden className="pointer-events-none absolute inset-0">
           <span className="hero-drift absolute -left-10 top-1/2 size-72 rounded-full bg-cyan-400/15 blur-3xl" />
-          <span className="hero-spin absolute -right-16 -top-16 size-56 rounded-full border-[28px] border-dashed border-white/[0.06]" />
+          <span className="hero-spin absolute -right-16 -top-16 size-56 rounded-full border-28 border-dashed border-white/6" />
         </div>
         <div className="relative flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div className="min-w-0">

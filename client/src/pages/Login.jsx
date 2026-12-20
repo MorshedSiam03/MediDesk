@@ -59,7 +59,7 @@ export default function Login() {
       <aside className="hero-surface relative hidden overflow-hidden p-10 text-white lg:flex lg:flex-col lg:justify-between">
         <div aria-hidden className="pointer-events-none absolute inset-0">
           <span className="hero-drift absolute -left-16 top-1/3 size-96 rounded-full bg-cyan-400/15 blur-3xl" />
-          <span className="hero-spin absolute -right-24 -top-24 size-80 rounded-full border-[36px] border-dashed border-white/[0.06]" style={{ animationDuration: '25s' }} />
+          <span className="hero-spin absolute -right-24 -top-24 size-80 rounded-full border-36 border-dashed border-white/6" style={{ animationDuration: '25s' }} />
           {/* Heartbeat line */}
           <svg viewBox="0 0 400 80" className="absolute bottom-24 left-0 w-full text-cyan-300/30" fill="none">
             <path className="pulse-line" d="M0 40h120l14-26 18 52 16-40 12 14h220" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />

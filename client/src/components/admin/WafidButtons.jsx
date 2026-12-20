@@ -215,7 +215,7 @@ export function PayLinkButton({ ready, blocked = false, loading, pct, unlockAt, 
       {/* How full the form is, while the button is locked */}
       <motion.span
         aria-hidden="true"
-        className="absolute inset-x-0 bottom-0 h-[3px] origin-left bg-primary"
+        className="absolute inset-x-0 bottom-0 h-0.75 origin-left bg-primary"
         initial={false}
         animate={{ scaleX: Math.max(0, Math.min(100, pct)) / 100, opacity: locked ? 1 : 0 }}
         transition={reduce ? { duration: 0 } : { duration: DURATION.slow, ease: EASE }}
@@ -252,7 +252,7 @@ export function PayLinkBox({ link }) {
       <a href={link} target="_blank" rel="noopener noreferrer" className="link min-w-0 flex-1 truncate font-mono text-xs">
         {link}
       </a>
-      <motion.button type="button" whileTap={reduce ? undefined : TAP} className="btn btn-success btn-xs motion-btn min-w-[5.5rem]" onClick={copy} aria-live="polite">
+      <motion.button type="button" whileTap={reduce ? undefined : TAP} className="btn btn-success btn-xs motion-btn min-w-22" onClick={copy} aria-live="polite">
         <AnimatePresence mode="wait" initial={false}>
           <motion.span
             key={done ? 'ok' : 'copy'}

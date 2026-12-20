@@ -53,7 +53,7 @@ export default function SegmentedToggle({ options, value, onChange, allowEmpty =
               <motion.span
                 layoutId={`pill-${id}`}
                 transition={reduce ? { duration: 0 } : PILL_SPRING}
-                className={`absolute inset-0 ${tabs ? 'rounded-[var(--radius-field)] bg-base-100 shadow-sm' : 'rounded-[calc(var(--radius-field)-2px)] bg-primary shadow-sm'}`}
+                className={`absolute inset-0 ${tabs ? 'rounded-(--radius-field) bg-base-100 shadow-sm' : 'rounded-[calc(var(--radius-field)-2px)] bg-primary shadow-sm'}`}
               />
             )}
             <span className="relative inline-flex items-center">{o.label}</span>

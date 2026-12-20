@@ -24,7 +24,7 @@ function ScanOverlay({ w, h, x, y, label = 'Scanning passport…', sweep = false
       aria-live="polite"
     >
       {/* tint and a faint grid, as on a scanner glass */}
-      <div className="absolute inset-0 bg-cyan-500/10 bg-[linear-gradient(rgb(34_211_238/0.10)_1px,transparent_1px),linear-gradient(90deg,rgb(34_211_238/0.10)_1px,transparent_1px)] bg-[length:22px_22px]" />
+      <div className="absolute inset-0 bg-cyan-500/10 bg-[linear-gradient(rgb(34_211_238/0.10)_1px,transparent_1px),linear-gradient(90deg,rgb(34_211_238/0.10)_1px,transparent_1px)] bg-size-[22px_22px]" />
       {/* the beam: a glowing line with a fading trail above it */}
       {sweep ? (
         // a cyan line going up and down the page (the layer moves; the line sits on its top edge)
@@ -33,7 +33,7 @@ function ScanOverlay({ w, h, x, y, label = 'Scanning passport…', sweep = false
         </div>
       ) : (
         <div className="scan-beam absolute inset-x-0 h-[18%]">
-          <div className="h-full bg-gradient-to-b from-transparent via-cyan-400/15 to-cyan-300/45" />
+          <div className="h-full bg-linear-to-b from-transparent via-cyan-400/15 to-cyan-300/45" />
           <div className="h-0.5 bg-cyan-200 shadow-[0_0_14px_3px_rgb(34_211_238/0.85)]" />
         </div>
       )}
@@ -57,7 +57,7 @@ function ScanOverlay({ w, h, x, y, label = 'Scanning passport…', sweep = false
   );
 }
 
-export default function ImageViewer({ urls, onRescan, busy = false, scanLabel, scanSweep = false, boxClass = 'h-[28rem] lg:h-[max(28rem,calc(100vh-20rem))]' }) {
+export default function ImageViewer({ urls, onRescan, busy = false, scanLabel, scanSweep = false, boxClass = 'h-112 lg:h-[max(28rem,calc(100vh-20rem))]' }) {
   const [page, setPage] = useState(0);
   const [rots, setRots] = useState(() => urls.map(() => 0));
   const [view, setView] = useState({ z: 1, x: 0, y: 0 });
@@ -182,10 +182,10 @@ export default function ImageViewer({ urls, onRescan, busy = false, scanLabel, s
   const btn = 'btn btn-sm btn-square btn-ghost text-white hover:bg-white/15';
 
   const content = (
-    <div className={full ? 'fixed inset-0 z-[70] flex flex-col bg-black/95 p-3 sm:p-5' : 'relative'}>
+    <div className={full ? 'fixed inset-0 z-70 flex flex-col bg-black/95 p-3 sm:p-5' : 'relative'}>
       <div
         ref={boxRef}
-        className={`relative touch-none select-none overflow-hidden bg-[repeating-conic-gradient(rgb(0_0_0/0.04)_0_25%,transparent_0_50%)] bg-[length:16px_16px] ${
+        className={`relative touch-none select-none overflow-hidden bg-[repeating-conic-gradient(rgb(0_0_0/0.04)_0_25%,transparent_0_50%)] bg-size-[16px_16px] ${
           full ? 'flex-1 rounded-2xl' : `rounded-2xl border border-base-300 ${boxClass}`
         } ${view.z > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in'}`}
         onPointerDown={onPointerDown}

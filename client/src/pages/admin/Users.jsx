@@ -483,10 +483,10 @@ export default function Users() {
                       <div className="flex items-center gap-3">
                         <UserAvatar u={u} className="size-9" />
                         <div className="min-w-0">
-                          <p className="max-w-[14rem] truncate font-medium">
+                          <p className="max-w-56 truncate font-medium">
                             {u.name} {isMe(u) && <span className="text-xs font-normal text-muted-foreground">(you)</span>}
                           </p>
-                          <p className="max-w-[14rem] truncate text-xs text-muted-foreground">{u.email}</p>
+                          <p className="max-w-56 truncate text-xs text-muted-foreground">{u.email}</p>
                         </div>
                       </div>
                     </TableCell>

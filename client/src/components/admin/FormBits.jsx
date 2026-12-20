@@ -44,7 +44,7 @@ export function Card({ letter, icon: Icon, title, sub, done, total, action, chil
     <section className="rounded-3xl border border-base-300/80 bg-base-100 p-5 shadow-sm md:p-6">
       <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-3">
-          <span className="relative grid size-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-primary to-cyan-700 text-white shadow-md shadow-primary/20">
+          <span className="relative grid size-11 shrink-0 place-items-center rounded-2xl bg-linear-to-br from-primary to-cyan-700 text-white shadow-md shadow-primary/20">
             <Icon />
             <span className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-base-100 text-[10px] font-bold text-primary ring-2 ring-base-100">
               {letter}

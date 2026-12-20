@@ -291,7 +291,7 @@ export default function BuyCoins() {
                       aria-pressed={on}
                       aria-label={`${n} coins`}
                       className={`press group relative flex flex-col rounded-2xl border-2 p-4 pt-5 text-left transition ${
-                        on ? 'border-primary bg-primary/5 shadow-lg shadow-primary/15' : best ? 'border-primary/40 bg-gradient-to-b from-primary/[0.06] to-transparent hover:border-primary/70' : 'border-base-300 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md'
+                        on ? 'border-primary bg-primary/5 shadow-lg shadow-primary/15' : best ? 'border-primary/40 bg-linear-to-b from-primary/6 to-transparent hover:border-primary/70' : 'border-base-300 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md'
                       }`}
                     >
                       {best && (

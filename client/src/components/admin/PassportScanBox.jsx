@@ -165,7 +165,7 @@ export default function PassportScanBox({ onFilled, sub = 'Scan it to fill the f
             <div className="w-full">
               <div className="relative mx-auto mb-4 grid size-16 place-items-center">
                 <span className="absolute inset-0 animate-ping rounded-full bg-primary/20" />
-                <span className="relative grid size-16 place-items-center rounded-full bg-gradient-to-br from-primary to-cyan-700 text-2xl text-white shadow-lg shadow-primary/30">
+                <span className="relative grid size-16 place-items-center rounded-full bg-linear-to-br from-primary to-cyan-700 text-2xl text-white shadow-lg shadow-primary/30">
                   <FaWandMagicSparkles className="animate-pulse" />
                 </span>
               </div>
@@ -173,7 +173,7 @@ export default function PassportScanBox({ onFilled, sub = 'Scan it to fill the f
               <p className="mt-0.5 text-xs text-base-content/55">{state.msg || 'Working...'}</p>
               <div className="mx-auto mt-4 h-2 w-full max-w-xs overflow-hidden rounded-full bg-base-300">
                 <div
-                  className={`h-full rounded-full bg-gradient-to-r from-primary to-cyan-400 transition-all duration-500 ${state.ai ? 'w-1/3 animate-[top-progress_1.2s_ease-in-out_infinite]' : ''}`}
+                  className={`h-full rounded-full bg-linear-to-r from-primary to-cyan-400 transition-all duration-500 ${state.ai ? 'w-1/3 animate-[top-progress_1.2s_ease-in-out_infinite]' : ''}`}
                   style={state.ai ? undefined : { width: `${state.progress}%` }}
                 />
               </div>

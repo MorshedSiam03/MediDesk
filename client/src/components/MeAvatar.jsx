@@ -14,7 +14,7 @@ export default function MeAvatar({ user, className, fallbackClassName }) {
   return (
     <Avatar className={cn('size-9', className)}>
       {user?.avatar && <AvatarImage src={user.avatar} alt="" className="object-cover" />}
-      <AvatarFallback className={cn('bg-gradient-to-br from-cyan-300 to-teal-400 font-bold text-cyan-950', fallbackClassName)}>{initials(user?.name)}</AvatarFallback>
+      <AvatarFallback className={cn('bg-linear-to-br from-cyan-300 to-teal-400 font-bold text-cyan-950', fallbackClassName)}>{initials(user?.name)}</AvatarFallback>
     </Avatar>
   );
 }

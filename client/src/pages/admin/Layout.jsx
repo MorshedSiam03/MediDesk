@@ -118,7 +118,7 @@ export default function Layout() {
       {(can(user, 'wafid') || can(user, 'migrams')) && (
         <div className="px-4">
           <button
-            className="btn w-full border-0 bg-gradient-to-r from-cyan-400 to-teal-300 font-semibold text-cyan-950 shadow-lg shadow-cyan-500/20 hover:brightness-105"
+            className="btn w-full border-0 bg-linear-to-r from-cyan-400 to-teal-300 font-semibold text-cyan-950 shadow-lg shadow-cyan-500/20 hover:brightness-105"
             onClick={() => navigate(can(user, 'wafid') ? '/wafid' : '/migrams/new')}
           >
             {can(user, 'wafid') ? <FaPlaneDeparture /> : <FaPlus />} {can(user, 'wafid') ? 'New Wafid booking' : 'New MiGRAMS form'}

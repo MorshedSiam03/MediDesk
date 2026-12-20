@@ -79,7 +79,7 @@ function ProfileHero({ user, setUser }) {
   const coins = user?.credits || 0;
   return (
     <Card className={`${card} relative overflow-hidden`}>
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-r from-cyan-500/20 via-teal-400/15 to-transparent" />
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-linear-to-r from-cyan-500/20 via-teal-400/15 to-transparent" />
       <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center">
         <div className="relative w-fit">
           <MeAvatar user={user} className="size-24 ring-4 ring-base-100 sm:size-28" fallbackClassName="text-3xl" />
@@ -233,7 +233,7 @@ function Devices({ setUser }) {
       {!list ? (
         <div className="grid gap-2">
           {[0, 1].map((i) => (
-            <div key={i} className="h-[72px] animate-pulse rounded-2xl bg-muted" />
+            <div key={i} className="h-18 animate-pulse rounded-2xl bg-muted" />
           ))}
         </div>
       ) : (

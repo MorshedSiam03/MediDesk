@@ -305,7 +305,7 @@ export default function MigramsForm() {
       <section className="hero-surface hero-rise relative mb-6 overflow-hidden rounded-3xl p-5 text-white shadow-lg md:p-7">
         <div aria-hidden className="pointer-events-none absolute inset-0">
           <span className="hero-drift absolute -left-10 top-1/2 size-72 rounded-full bg-cyan-400/15 blur-3xl" />
-          <span className="hero-spin absolute -right-16 -top-16 size-56 rounded-full border-[28px] border-dashed border-white/[0.06]" />
+          <span className="hero-spin absolute -right-16 -top-16 size-56 rounded-full border-28 border-dashed border-white/6" />
         </div>
         <div className="relative flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
           <div className="min-w-0">
@@ -423,7 +423,7 @@ export default function MigramsForm() {
           <div className="flex flex-wrap items-center gap-2">
             <div className="mr-auto hidden items-center gap-3 pl-1 sm:flex">
               <div className="h-1.5 w-24 overflow-hidden rounded-full bg-base-300">
-                <div className="h-full rounded-full bg-gradient-to-r from-primary to-cyan-400 transition-all duration-500" style={{ width: `${(filled / COUNTED.length) * 100}%` }} />
+                <div className="h-full rounded-full bg-linear-to-r from-primary to-cyan-400 transition-all duration-500" style={{ width: `${(filled / COUNTED.length) * 100}%` }} />
               </div>
               <span className="text-xs text-base-content/60">
                 {filled}/{COUNTED.length} filled{auto.size > 0 && <span className="text-primary"> · {auto.size} from passport</span>}
