@@ -169,7 +169,8 @@ export function toCandidate(r) {
  * -> { candidate, verified }   (throws on error: err.status 429 = limit reached)
  */
 const SENSITIVE = ['passportNumber', 'lastName', 'firstName'];
-const WANTED = ['lastName', 'firstName', 'passportNumber', 'dateOfBirth', 'gender', 'passportIssueDate', 'passportExpiryDate', 'passportIssuePlace', 'nationalId'];
+// (not the issue place: MediDesk sets DHAKA, so a reading without it is not sent for a second, slower one)
+const WANTED = ['lastName', 'firstName', 'passportNumber', 'dateOfBirth', 'gender', 'passportIssueDate', 'passportExpiryDate', 'nationalId'];
 const sure = (r) => SENSITIVE.every((k) => r.verified[k]) && WANTED.every((k) => r.candidate[k]);
 
 /**

@@ -76,7 +76,7 @@ const EMPTY = {
   gender: '',
   maritalStatus: '',
   passportIssueDate: '',
-  passportIssuePlace: '',
+  passportIssuePlace: 'DHAKA', // Bangladeshi passports: DIP/DHAKA; changed by hand if not (the scan does not set it)
   passportExpiryDate: '',
   nationalId: '',
   reference: '', // who sent the candidate (optional): goes on the copied booking details
@@ -84,7 +84,8 @@ const EMPTY = {
 // What the passport scan can read (the rest is suggested or comes from the settings)
 const SENSITIVE = ['passportNumber', 'lastName', 'firstName'];
 const SENSITIVE_NAME = { passportNumber: 'passport number', lastName: 'last name', firstName: 'first name' };
-const SCANNABLE = ['firstName', 'lastName', 'dateOfBirth', 'gender', 'passportNumber', 'passportIssueDate', 'passportExpiryDate', 'passportIssuePlace', 'nationalId'];
+// (not the issue place: DHAKA unless changed by hand)
+const SCANNABLE = ['firstName', 'lastName', 'dateOfBirth', 'gender', 'passportNumber', 'passportIssueDate', 'passportExpiryDate', 'nationalId'];
 
 const GENDERS = { MALE: 'male', FEMALE: 'female' };
 const MARITAL = { MARRIED: 'married', SINGLE: 'unmarried' };
@@ -584,6 +585,7 @@ export default function Wafid() {
 
   const start = (data, nextMarks = {}) => {
     const next = { ...EMPTY, ...data };
+    if (!next.passportIssuePlace) next.passportIssuePlace = EMPTY.passportIssuePlace; // saved before it was DHAKA by default
     const auto = !data.maritalStatus;
     if (auto) next.maritalStatus = maritalFor(next.dateOfBirth);
     setMaritalAuto(auto);
@@ -605,11 +607,8 @@ export default function Wafid() {
     for (const k of SCANNABLE) if (!SENSITIVE.includes(k) && got[k] && got[k] !== '.' && verified[k]) m[k] = 'verified';
     if (!same || maritalAuto) m.maritalStatus = 'suggested';
     if (!same || !c.profession) m.profession = 'suggested';
-    // Not read: most Bangladeshi passports are issued in Dhaka (DIP/DHAKA)
-    if (!got.passportIssuePlace && !(same && keep.passportIssuePlace)) {
-      got.passportIssuePlace = 'DHAKA';
-      m.passportIssuePlace = 'suggested';
-    }
+    // The issue place is not taken from the scan: DHAKA (or what this candidate has, if changed by hand)
+    if (!same) got.passportIssuePlace = EMPTY.passportIssuePlace;
     start({ ...keep, ...got, maritalStatus: same && !maritalAuto ? keep.maritalStatus : '', profession: same ? keep.profession : '' }, m);
     if (!same) setSaved(false);
     // Animation only: the fields the scan filled light up one after another
@@ -983,7 +982,7 @@ export default function Wafid() {
         </div>
       </Field>],
     [null, null,
-      <Field key="pp" name="passportIssuePlace" flash={fl('passportIssuePlace')} label="Passport issue place *" mark={marks.passportIssuePlace} hint="e.g. DHAKA">
+      <Field key="pp" name="passportIssuePlace" flash={fl('passportIssuePlace')} label="Passport issue place *" mark={marks.passportIssuePlace} hint="DHAKA unless changed (not read from the passport)">
         <Cap value={c.passportIssuePlace} onChange={set('passportIssuePlace')} maxLength={50} placeholder="DHAKA" auto={marks.passportIssuePlace === 'scan'} />
       </Field>],
     ['Additional information', FaCircleInfo,
