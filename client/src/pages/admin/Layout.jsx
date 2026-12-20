@@ -14,6 +14,8 @@ import { useBookingAlerts } from '../../lib/bookingAlerts';
 import useLowCoins from '../../lib/useLowCoins';
 import api from '../../lib/api';
 import { useCoinOrderWatch, COIN_ORDERS_CHANGED } from '../../lib/coins';
+import { useWhatsNew } from '../../lib/whatsNew';
+import WhatsNew from '../../components/admin/WhatsNew';
 
 /** Admin: how many coin orders wait (the menu's badge), every minute and after each answer */
 function usePendingOrders(on) {
@@ -72,6 +74,8 @@ export default function Layout() {
   // My coin order answered: the coins (or the reason) show at once
   useCoinOrderWatch(user, refreshUser);
   const badges = { coinOrders: usePendingOrders(isAdmin(user)) };
+  // After an update: what is new, once
+  const [news, closeNews] = useWhatsNew(user);
   // Phone menu: 'open', 'closing' (its slide-out animation is playing) or false
   const [menu, setMenu] = useState(false);
   const open = menu === 'open';
@@ -167,6 +171,7 @@ export default function Layout() {
       <aside className="sticky top-0 hidden h-screen lg:block">{sidebar('desk')}</aside>
 
       <div className="min-w-0">
+      <WhatsNew list={news} user={user} onClose={closeNews} />
       <TopBar user={user} nav={NAV} items={items} pathname={pathname} dark={dark} toggleTheme={toggleTheme} logout={logout} onMenu={() => setOpen(true)} />
       {menu && (
         <div className="fixed inset-0 z-50 lg:hidden">

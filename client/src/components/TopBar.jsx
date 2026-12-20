@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { m } from 'framer-motion';
-import { Bell, ChevronRight, Download, ClipboardList, Coins, CornerDownLeft, FileText, LogOut, Moon, Plane, Search, ShieldAlert, Sun, UserRound, WifiOff } from 'lucide-react';
+import { Bell, ChevronRight, Download, Sparkles, ClipboardList, Coins, CornerDownLeft, FileText, LogOut, Moon, Plane, Search, ShieldAlert, Sun, UserRound, WifiOff } from 'lucide-react';
 import { FaBars } from 'react-icons/fa6';
 import api from '../lib/api';
 import { can, isAdmin, NO_COINS } from '../lib/roles';
@@ -10,6 +10,7 @@ import { actionLabel } from '../lib/activityLabels';
 import { fmtDate } from '../lib/format';
 import Logo, { LogoMark } from './Logo';
 import { useInstall, installApp } from '../lib/pwa';
+import { WHATS_NEW_EVENT } from '../lib/whatsNew';
 import MeAvatar from './MeAvatar';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -401,6 +402,9 @@ export default function TopBar({ user, nav, items, pathname, dark, toggleTheme, 
                   }}
                 >
                   {dark ? <Sun /> : <Moon />} {dark ? 'Light mode' : 'Dark mode'}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => window.dispatchEvent(new Event(WHATS_NEW_EVENT))}>
+                  <Sparkles /> What's new
                 </DropdownMenuItem>
                 {install.can && (
                   <DropdownMenuItem onSelect={() => installApp()}>
