@@ -482,7 +482,7 @@ export default function WafidBookings() {
                           {open && <ActiveBadge />}
                         </span>
                         <Center b={b} reading={reading === b._id && !auto} />
-                        <RefLine b={b} onSave={(v) => saveRef(b, v)} />
+                        {!gone && <RefLine b={b} onSave={(v) => saveRef(b, v)} />}
                       </td>
                       <td className="font-mono text-sm">{b.passportNumber}</td>
                       <td className="whitespace-nowrap text-sm font-medium">
@@ -550,7 +550,7 @@ export default function WafidBookings() {
                       {open && <ActiveBadge />}
                     </p>
                     <Center b={b} reading={reading === b._id && !auto} />
-                    <RefLine b={b} onSave={(v) => saveRef(b, v)} />
+                    {!gone && <RefLine b={b} onSave={(v) => saveRef(b, v)} />}
                     <p className="truncate text-xs text-base-content/60">
                       {b.passportNumber} · {fmtDate(when(b))}
                     </p>
