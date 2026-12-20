@@ -3,19 +3,24 @@ import { NavLink, useLocation, useNavigate, useNavigationType } from 'react-rout
 import { AnimatePresence, m } from 'framer-motion';
 import { navHighlight, pageTransition } from '../../lib/motion';
 import { PageOutlet } from '../../components/PageRoutes';
-import { FaGauge, FaPassport, FaPlus, FaUsers, FaClockRotateLeft, FaUser, FaRightFromBracket, FaXmark, FaNotesMedical, FaPlaneDeparture, FaListUl } from 'react-icons/fa6';
+import { FaGauge, FaPassport, FaPlus, FaUsers, FaClockRotateLeft, FaUser, FaRightFromBracket, FaXmark, FaNotesMedical, FaPlaneDeparture, FaListUl, FaHospital, FaIdCard } from 'react-icons/fa6';
 import TopBar from '../../components/TopBar';
 import MeAvatar from '../../components/MeAvatar';
 import { useAuth } from '../../context/AuthContext';
 import { isAdmin, can } from '../../lib/roles';
 import Logo from '../../components/Logo';
 import useWafidFillLinks from '../../lib/useWafidFillLinks';
+import { useBookingAlerts } from '../../lib/bookingAlerts';
+import useLowCoins from '../../lib/useLowCoins';
 
 const NAV = [
   // Wafid booking is MediDesk's main work: it comes first, right under the dashboard
   { to: '/', label: 'Dashboard', icon: FaGauge, end: true },
+  // One candidate's bookings, forms and reports together (for anyone with at least one of them)
+  { to: '/candidates', label: 'Candidates', icon: FaIdCard, anyModule: true },
   { to: '/wafid', label: 'Wafid booking', icon: FaPlaneDeparture, end: true, module: 'wafid', section: 'Wafid' },
   { to: '/wafid/bookings', label: 'Wafid booking list', icon: FaListUl, module: 'wafid', section: 'Wafid' },
+  { to: '/wafid/centers', label: 'Center report', icon: FaHospital, module: 'wafid', section: 'Wafid' },
   { to: '/migrams', label: 'MiGRAMS forms', icon: FaPassport, module: 'migrams', section: 'Forms' },
   { to: '/reports', label: 'Malaysia Report', icon: FaNotesMedical, module: 'reports', section: 'Forms' },
   { to: '/users', label: 'Users', icon: FaUsers, admin: true, section: 'Admin' },
@@ -45,6 +50,10 @@ export default function Layout() {
   const [dark, toggleTheme] = useTheme();
   // Pay links made through "Fill on Wafid" come into the booking list from any MediDesk page
   useWafidFillLinks(can(user, 'wafid'));
+  // My pay links: 2 minutes left / Complete (sound, and a browser notification when turned on)
+  useBookingAlerts(can(user, 'wafid'));
+  // Few coins left: a note with a button that tells the admins
+  useLowCoins(user);
   // Phone menu: 'open', 'closing' (its slide-out animation is playing) or false
   const [menu, setMenu] = useState(false);
   const open = menu === 'open';
@@ -69,10 +78,10 @@ export default function Layout() {
   }, [pathname, navType]);
   // The page animates in when the page changes (not between a new form and the same form once saved)
   const parts = pathname.split('/').filter(Boolean);
-  const pageKey = parts.length > 1 && parts[1] !== 'bookings' ? `${parts[0]}/item` : pathname;
+  const pageKey = parts.length > 1 && !['bookings', 'centers'].includes(parts[1]) ? `${parts[0]}/item` : pathname;
 
   // Only what this user may use (an admin gives each user their parts on the Users page)
-  const items = NAV.filter((n) => (!n.admin || isAdmin(user)) && (!n.module || can(user, n.module)));
+  const items = NAV.filter((n) => (!n.admin || isAdmin(user)) && (!n.module || can(user, n.module)) && (!n.anyModule || ['wafid', 'migrams', 'reports'].some((k) => can(user, k))));
 
   // where: 'desk' or 'phone' — each sidebar has its own sliding highlight
   const sidebar = (where) => (

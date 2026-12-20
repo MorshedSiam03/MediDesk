@@ -5,7 +5,7 @@ import WafidCandidate from '../models/WafidCandidate.js';
 import ActivityLog from '../models/ActivityLog.js';
 import User from '../models/User.js';
 import { protect, isAdmin, ownFilter } from '../middleware/auth.js';
-import { asyncHandler, escapeRegex } from '../utils/helpers.js';
+import { asyncHandler, escapeRegex, HttpError } from '../utils/helpers.js';
 import { bdDayStart, bdMonthStart } from '../utils/bdTime.js';
 import { userModules } from '../utils/modules.js';
 
@@ -17,7 +17,7 @@ const DAY = 864e5;
 const bdKey = (d) => new Date(d.getTime() + 6 * 3600e3).toISOString().slice(0, 10);
 
 // What needs an admin's eye (same as the Activity log's Alerts)
-const ALERT = { $or: [{ action: { $in: ['auth.login_failed', 'auth.login_blocked', 'auth.logout_all', 'auth.logout_device', 'auth.password_change'] } }, { action: /\.delete$/ }, { details: /^New IP/ }] };
+const ALERT = { $or: [{ action: { $in: ['auth.login_failed', 'auth.login_blocked', 'auth.logout_all', 'auth.logout_device', 'auth.password_change', 'coins.low', 'coins.request'] } }, { action: /\.delete$/ }, { details: /^New IP/ }] };
 
 /** Each module: its model, the date that counts, and what else must be true */
 const MODS = {
@@ -162,6 +162,31 @@ router.get(
     ]);
     const row = (x) => ({ id: x._id, name: x.name || [x.firstName, x.lastName].filter(Boolean).join(' '), passport: x.passportNumber, at: x.linkedAt || x.createdAt });
     res.json({ forms: forms.map(row), reports: reports.map(row), bookings: bookings.map(row) });
+  })
+);
+
+// One candidate, by passport number: everything about them in one place (their Wafid bookings, MiGRAMS
+// forms and Malaysia reports), only what this user may see
+router.get(
+  '/candidate/:passport',
+  asyncHandler(async (req, res) => {
+    const passportNumber = String(req.params.passport || '').replace(/\s/g, '').toUpperCase().slice(0, 20);
+    if (passportNumber.length < 5) throw new HttpError(400, 'Enter the passport number');
+    const own = ownFilter(req);
+    const can = new Set(userModules(req.user));
+    const ok = (m) => isAdmin(req) || can.has(m);
+    const by = (q) => q.populate('createdBy', 'name').lean();
+    const [bookings, forms, reports] = await Promise.all([
+      ok('wafid')
+        ? by(WafidCandidate.find({ ...own, passportNumber }).sort({ linkedAt: -1, updatedAt: -1 }).select('-linkCharge -__v'))
+        : [],
+      ok('migrams') ? by(MigramsForm.find({ ...own, passportNumber }).sort({ createdAt: -1 }).select('name passportNumber dateOfBirth gender phone address fatherName createdAt updatedAt createdBy')) : [],
+      ok('reports')
+        ? by(MedicalReport.find({ ...own, passportNumber }).sort({ createdAt: -1 }).select('name passportNumber dateOfBirth gender mcRefNo approvalDate validUntil fit fatherName agencyName createdAt updatedAt createdBy'))
+        : [],
+    ]);
+    if (!bookings.length && !forms.length && !reports.length) throw new HttpError(404, 'Nothing saved for this passport');
+    res.json({ passportNumber, bookings, forms, reports, now: Date.now() });
   })
 );
 

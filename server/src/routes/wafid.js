@@ -104,20 +104,32 @@ router.post(
   })
 );
 
+// A Bangladesh day (yyyy-mm-dd) as the moment it starts; null when not a date
+const bdDay = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? new Date(`${v}T00:00:00+06:00`) : null);
+
+/** Which bookings a list asks for: ?q= name / passport, ?user= one user's (admin), ?from= ?to= Bangladesh days (by when the link was made) */
+function bookingFilter(req) {
+  const q = String(req.query.q || '').trim().slice(0, 60);
+  const filter = { ...ownFilter(req), payLink: { $gt: '' } };
+  if (!filter.createdBy && /^[a-f0-9]{24}$/.test(String(req.query.user || ''))) filter.createdBy = new mongoose.Types.ObjectId(String(req.query.user));
+  if (q) {
+    const re = new RegExp(escapeRegex(q), 'i');
+    filter.$or = [{ firstName: re }, { lastName: re }, { passportNumber: re }];
+  }
+  const from = bdDay(req.query.from);
+  const to = bdDay(req.query.to);
+  if (from || to) filter.linkedAt = { ...(from && { $gte: from }), ...(to && { $lt: new Date(to.getTime() + 864e5) }) };
+  return filter;
+}
+
 // The booking list: every candidate with a pay link, newest first. Admin sees everyone's (with who made it),
-// a user only their own. ?q= name / passport, ?user= one user's (admin), ?page=
+// a user only their own. ?q= name / passport, ?user= one user's (admin), ?from= ?to=, ?page=
 router.get(
   '/bookings',
   asyncHandler(async (req, res) => {
     const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 100);
     const page = Math.max(Number(req.query.page) || 1, 1);
-    const q = String(req.query.q || '').trim();
-    const filter = { ...ownFilter(req), payLink: { $gt: '' } };
-    if (!filter.createdBy && /^[a-f0-9]{24}$/.test(String(req.query.user || ''))) filter.createdBy = req.query.user;
-    if (q) {
-      const re = new RegExp(escapeRegex(q), 'i');
-      filter.$or = [{ firstName: re }, { lastName: re }, { passportNumber: re }];
-    }
+    const filter = bookingFilter(req);
     const [items, total, users] = await Promise.all([
       WafidCandidate.find(filter, 'passportNumber firstName lastName gender visaType payLink linkedAt linkCountry linkCity linkTravel linkCenter linkStatus linkCheckedAt reference createdAt updatedAt createdBy')
         .sort({ linkedAt: -1, updatedAt: -1 })
@@ -139,6 +151,63 @@ router.get(
     ]);
     // now: the server's clock, so the page's 10-minute countdowns do not depend on the computer's own clock
     res.json({ items, total, page, pages: Math.max(Math.ceil(total / limit), 1), users, now: Date.now() });
+  })
+);
+
+// The booking list for Excel / PDF: every booking the filters match (at most 5000), oldest first
+const EXPORT_MAX = 5000;
+router.get(
+  '/bookings/export',
+  asyncHandler(async (req, res) => {
+    const filter = bookingFilter(req);
+    const [items, total] = await Promise.all([
+      WafidCandidate.find(filter, 'passportNumber firstName lastName gender payLink linkedAt linkCountry linkCity linkTravel linkCenter linkStatus reference createdBy')
+        .sort({ linkedAt: 1 })
+        .limit(EXPORT_MAX)
+        .populate('createdBy', 'name')
+        .lean(),
+      WafidCandidate.countDocuments(filter),
+    ]);
+    const span = [req.query.from && `From ${String(req.query.from).slice(0, 10)}`, req.query.to && `To ${String(req.query.to).slice(0, 10)}`].filter(Boolean).join(' · ');
+    logActivity(req, 'wafid.export', { type: 'wafid', label: `${Math.min(total, EXPORT_MAX)} bookings` }, span);
+    res.json({ items, total, max: EXPORT_MAX, now: Date.now() });
+  })
+);
+
+// Bookings by medical center: how many each center got and how many of them are Complete (paid).
+// Same filters as the list (?from= ?to= ?user=); "" = the center was not read yet
+router.get(
+  '/centers',
+  asyncHandler(async (req, res) => {
+    const rows = await WafidCandidate.aggregate([
+      { $match: bookingFilter(req) },
+      { $group: { _id: { $ifNull: ['$linkCenter', ''] }, total: { $sum: 1 }, complete: { $sum: { $cond: [{ $eq: ['$linkStatus', 'complete'] }, 1, 0] } }, last: { $max: '$linkedAt' } } },
+      { $sort: { total: -1, _id: 1 } },
+      { $limit: 200 },
+    ]);
+    const centers = rows.map((r) => ({ center: r._id || '', total: r.total, complete: r.complete, last: r.last }));
+    res.json({ centers, total: centers.reduce((n, c) => n + c.total, 0), complete: centers.reduce((n, c) => n + c.complete, 0) });
+  })
+);
+
+// For the notifications (on any MediDesk page, every half minute): my own pay links still open, and the
+// ones found Complete in the last 15 minutes
+router.get(
+  '/bookings/live',
+  asyncHandler(async (req, res) => {
+    const now = Date.now();
+    const items = await WafidCandidate.find(
+      {
+        createdBy: req.user._id,
+        payLink: { $gt: '' },
+        $or: [{ linkedAt: { $gte: new Date(now - LINK_LIFE_MS) } }, { linkStatus: 'complete', linkCheckedAt: { $gte: new Date(now - 15 * 60e3) } }],
+      },
+      'passportNumber firstName lastName payLink linkedAt linkCenter linkStatus'
+    )
+      .sort({ linkedAt: -1 })
+      .limit(30)
+      .lean();
+    res.json({ items, now });
   })
 );
 

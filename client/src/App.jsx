@@ -15,6 +15,9 @@ const Reports = lazy(() => import('./pages/admin/Reports'));
 const ReportForm = lazy(() => import('./pages/admin/ReportForm'));
 const Wafid = lazy(() => import('./pages/admin/Wafid'));
 const WafidBookings = lazy(() => import('./pages/admin/WafidBookings'));
+const WafidCenters = lazy(() => import('./pages/admin/WafidCenters'));
+const Candidates = lazy(() => import('./pages/admin/Candidates'));
+const Candidate = lazy(() => import('./pages/admin/Candidate'));
 const Users = lazy(() => import('./pages/admin/Users'));
 const Activity = lazy(() => import('./pages/admin/Activity'));
 const Profile = lazy(() => import('./pages/admin/Profile'));
@@ -82,6 +85,9 @@ export default function App() {
                 <Route path="reports/:id" element={<NeedModule k="reports"><ReportForm /></NeedModule>} />
                 <Route path="wafid" element={<NeedModule k="wafid"><Wafid /></NeedModule>} />
                 <Route path="wafid/bookings" element={<NeedModule k="wafid"><WafidBookings /></NeedModule>} />
+                <Route path="wafid/centers" element={<NeedModule k="wafid"><WafidCenters /></NeedModule>} />
+                <Route path="candidates" element={<Candidates />} />
+                <Route path="candidates/:passport" element={<Candidate />} />
                 <Route path="profile" element={<Profile />} />
                 <Route path="users" element={<AdminOnly><Users /></AdminOnly>} />
                 <Route path="activity" element={<AdminOnly><Activity /></AdminOnly>} />

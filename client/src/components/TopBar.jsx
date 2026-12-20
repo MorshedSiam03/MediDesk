@@ -2,13 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { m } from 'framer-motion';
-import { Bell, ChevronRight, ClipboardList, Coins, CornerDownLeft, FileText, LogOut, Moon, Plane, Search, ShieldAlert, Sun, UserRound, WifiOff } from 'lucide-react';
+import { Bell, ChevronRight, Download, ClipboardList, Coins, CornerDownLeft, FileText, LogOut, Moon, Plane, Search, ShieldAlert, Sun, UserRound, WifiOff } from 'lucide-react';
 import { FaBars } from 'react-icons/fa6';
 import api from '../lib/api';
 import { can, isAdmin, NO_COINS } from '../lib/roles';
 import { actionLabel } from '../lib/activityLabels';
 import { fmtDate } from '../lib/format';
 import Logo, { LogoMark } from './Logo';
+import { useInstall, installApp } from '../lib/pwa';
 import MeAvatar from './MeAvatar';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -118,8 +119,8 @@ function AlertBell() {
             <p className="px-3 py-6 text-center text-sm text-muted-foreground">All quiet — nothing to look at</p>
           ) : (
             data.items.map((a) => (
-              <DropdownMenuItem key={a._id} onSelect={() => navigate('/activity?kind=alerts')} className="items-start gap-2.5 py-2">
-                <ShieldAlert className="mt-0.5 text-red-500!" />
+              <DropdownMenuItem key={a._id} onSelect={() => navigate(/^coins\./.test(a.action) ? '/users' : '/activity?kind=alerts')} className="items-start gap-2.5 py-2">
+                {/^coins\./.test(a.action) ? <Coins className="mt-0.5 text-amber-500!" /> : <ShieldAlert className="mt-0.5 text-red-500!" />}
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm">
                     <b>{a.userName || 'Someone'}</b> · {/^New IP/.test(a.details || '') ? 'Login from a new IP' : actionLabel(a.action)[0]}
@@ -298,11 +299,20 @@ function SearchPalette({ open, setOpen, user, items, dark, toggleTheme, logout }
   );
 }
 
+const safeDecode = (x) => {
+  try {
+    return decodeURIComponent(x);
+  } catch {
+    return x;
+  }
+};
+
 /** Where we are: the menu item, and "New" / "Edit" under it */
 function Crumbs({ here, pathname }) {
   if (!here) return null;
   const rest = pathname.slice(here.to.length).replace(/^\//, '');
-  const sub = here.to === '/' || !rest ? '' : rest === 'new' ? 'New' : 'Edit';
+  // A candidate's page: their passport number
+  const sub = here.to === '/' || !rest ? '' : rest === 'new' ? 'New' : here.to === '/candidates' ? safeDecode(rest) : 'Edit';
   return (
     <nav aria-label="Breadcrumb" className="hidden min-w-0 items-center gap-1.5 text-sm lg:flex">
       <here.icon className="size-4 shrink-0 text-primary" />
@@ -320,6 +330,7 @@ function Crumbs({ here, pathname }) {
 export default function TopBar({ user, nav, items, pathname, dark, toggleTheme, logout, onMenu }) {
   const navigate = useNavigate();
   const online = useOnline();
+  const install = useInstall();
   const [search, setSearch] = useState(false);
   // This page's menu item (the longest match: /wafid/bookings before /wafid)
   const here = [...nav].sort((a, b) => b.to.length - a.to.length).find((n) => (n.end ? pathname === n.to : pathname === n.to || pathname.startsWith(n.to === '/' ? '/#' : n.to + '/')));
@@ -400,6 +411,11 @@ export default function TopBar({ user, nav, items, pathname, dark, toggleTheme, 
                 >
                   {dark ? <Sun /> : <Moon />} {dark ? 'Light mode' : 'Dark mode'}
                 </DropdownMenuItem>
+                {install.can && (
+                  <DropdownMenuItem onSelect={() => installApp()}>
+                    <Download /> Install MediDesk app
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem onSelect={() => setSearch(true)}>
                   <Search /> Search <span className="ml-auto text-xs text-muted-foreground">{isMac ? '⌘' : 'Ctrl'} K</span>
                 </DropdownMenuItem>

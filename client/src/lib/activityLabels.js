@@ -22,6 +22,9 @@ export const ACTION = {
   'wafid.fill': ['Fill on Wafid', 'badge-info'],
   'wafid.link': ['Pay link', 'badge-primary'],
   'wafid.refund': ['Coin back', 'badge-success'],
+  'wafid.export': ['Exported bookings', 'badge-ghost'],
+  'coins.low': ['Low on coins', 'badge-warning'],
+  'coins.request': ['Asked for coins', 'badge-warning'],
   'auth.agency': ['Agency changed', 'badge-info'],
   'user.delete': ['Deleted user', 'badge-error'],
 };

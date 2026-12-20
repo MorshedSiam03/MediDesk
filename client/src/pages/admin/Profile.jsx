@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import CoinRequestButton from '../../components/admin/CoinRequest';
+import { useInstall, installApp } from '../../lib/pwa';
 import toast from 'react-hot-toast';
 import { AnimatePresence, m } from 'framer-motion';
-import { Camera, Coins, KeyRound, Laptop, LogOut, Monitor, RefreshCw, Save, ShieldCheck, Smartphone, Tablet, Trash2, UserRound } from 'lucide-react';
+import { Camera, Coins, Download, Share, KeyRound, Laptop, LogOut, Monitor, RefreshCw, Save, ShieldCheck, Smartphone, Tablet, Trash2, UserRound } from 'lucide-react';
 import api, { errMsg, tokenStore } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { isAdmin, ROLE_LABEL } from '../../lib/roles';
@@ -124,12 +126,45 @@ function ProfileHero({ user, setUser }) {
           </div>
         </div>
       </div>
-      {!admin && <p className="relative mt-4 text-xs text-muted-foreground">Each new MiGRAMS form, medical report, Fill on Wafid or Wafid pay link uses 1 coin. Ask an admin for more.</p>}
+      {!admin && (
+        <div className="relative mt-4 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-muted-foreground">Each new MiGRAMS form, medical report, Fill on Wafid or Wafid pay link uses 1 coin. Ask an admin for more.</p>
+          <CoinRequestButton className={`btn btn-sm ${coins < 3 ? 'btn-warning' : 'btn-outline border-base-300'}`} />
+        </div>
+      )}
     </Card>
   );
 }
 
 /** The phones and computers this account is logged in on */
+/** MediDesk as an app: an icon on the phone's home screen or the computer's desktop, its own window */
+function InstallCard() {
+  const { can, ios, installed } = useInstall();
+  if (installed || (!can && !ios)) return null;
+  return (
+    <Card className={`${card} flex-row items-center gap-4`}>
+      <img src="/icons/icon-192.png" alt="" className="size-12 shrink-0 rounded-xl" />
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold">Install MediDesk as an app</p>
+        <p className="text-sm text-muted-foreground">
+          {ios ? (
+            <>
+              In Safari press <Share className="inline size-4 align-text-bottom" /> Share, then <b>Add to Home Screen</b>.
+            </>
+          ) : (
+            'An icon on your home screen or desktop; it opens in its own window, like any app.'
+          )}
+        </p>
+      </div>
+      {can && (
+        <button type="button" className="btn btn-primary btn-sm" onClick={() => installApp().then((ok) => ok && toast.success('MediDesk is installed'))}>
+          <Download className="size-4" /> Install
+        </button>
+      )}
+    </Card>
+  );
+}
+
 function Devices({ setUser }) {
   const [list, setList] = useState(null);
   const [unlisted, setUnlisted] = useState(false);
@@ -345,6 +380,7 @@ export default function Profile() {
             </Card>
           </div>
 
+          <InstallCard />
           <Devices setUser={setUser} />
         </div>
       </div>

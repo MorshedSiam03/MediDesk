@@ -3,17 +3,17 @@ import { AnimatePresence, m as motion } from 'framer-motion';
 import { DURATION, EASE } from '../../lib/motion';
 import { Link, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { FaMagnifyingGlass, FaCopy, FaCheck, FaArrowUpRightFromSquare, FaPlus, FaLink, FaHourglassHalf, FaLinkSlash, FaHospital, FaCircleCheck, FaRotateRight, FaClipboardList, FaPen, FaUserTag, FaTableColumns } from 'react-icons/fa6';
+import { FaMagnifyingGlass, FaArrowUpRightFromSquare, FaPlus, FaLink, FaHourglassHalf, FaLinkSlash, FaHospital, FaCircleCheck, FaRotateRight, FaClipboardList, FaPen, FaUserTag, FaTableColumns, FaFileExport, FaFileCsv, FaFilePdf, FaBell, FaBellSlash, FaVolumeHigh } from 'react-icons/fa6';
 import api, { errMsg } from '../../lib/api';
-import { fmtDate, fmtClock } from '../../lib/format';
+import { fmtDate, fmtClock, downloadCSV } from '../../lib/format';
 import { useAuth } from '../../context/AuthContext';
 import { cityName, travelName, canReadCenter, readCenterInBackground, FILL_LINK_EVENT } from '../../lib/wafid';
 import { PageHeader, Empty, Pagination } from '../../components/admin/ui';
+import { nameOf, LINK_LIFE, leftOf, stateOf, detailsOf, CopyButton, WhatsAppButton } from '../../components/admin/bookingBits';
+import DateRange, { useDateRange, rangeText } from '../../components/admin/DateRange';
+import { BOOKING_CHANGED, useAlertSettings, setAlertSettings, enableNotify, notifySupported, playChime } from '../../lib/bookingAlerts';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '../../components/ui/dropdown-menu';
 
-// Wafid's payment link works for 10 minutes; not paid by then, it expires
-const LINK_LIFE = 10 * 60 * 1000;
-const leftOf = (b, now) => (b.linkedAt ? new Date(b.linkedAt).getTime() + LINK_LIFE - now : 0);
 const mmss = (ms) => {
   const t = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
@@ -60,9 +60,6 @@ function LinkTime({ left, status, checking }) {
   return <StateBadge state={state} left={left} />;
 }
 
-/** A link's state as the list shows it: Complete (a check found it paid), else Expired after 10 minutes */
-const stateOf = (b, left) => (b.linkStatus === 'complete' ? 'complete' : left > 0 ? '' : 'expired');
-
 /** The row's reload button: opens the link (through the extension, in a minimized window) and checks it */
 function CheckButton({ busy, off, onClick, className = 'btn btn-ghost btn-xs btn-square' }) {
   return (
@@ -95,52 +92,6 @@ function StateBadge({ state, left }) {
     </AnimatePresence>
   );
 }
-
-/** Copy the link: the icon turns to ✓ with "Copied!" above it for 1.5 seconds */
-function CopyButton({ text, label = 'Copy link', Icon = FaCopy, className = 'btn btn-ghost btn-xs' }) {
-  const [done, setDone] = useState(false);
-  const timer = useRef(null);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const copy = () =>
-    navigator.clipboard.writeText(text).then(
-      () => {
-        setDone(true);
-        clearTimeout(timer.current);
-        timer.current = setTimeout(() => setDone(false), 1500);
-      },
-      () => window.prompt(`${label}:`, text)
-    );
-  return (
-    <span className={`tooltip tooltip-top ${done ? 'tooltip-open tooltip-success' : ''}`} data-tip={done ? 'Copied!' : label}>
-      <button type="button" className={`${className} ${done ? 'text-success' : ''}`} onClick={copy} aria-label={done ? 'Copied' : label}>
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.span
-            key={done ? 'ok' : 'copy'}
-            className="inline-flex"
-            initial={{ opacity: 0, scale: 0.6 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.6 }}
-            transition={{ duration: DURATION.fast, ease: EASE }}
-          >
-            {done ? <FaCheck /> : <Icon />}
-          </motion.span>
-        </AnimatePresence>
-      </button>
-    </span>
-  );
-}
-
-/** The booking's details to paste (WhatsApp etc.): no Medical Center / Reference line when not known */
-const detailsOf = (b) =>
-  [
-    `Applicant: ${nameOf(b)}`,
-    `Passport: ${b.passportNumber}`,
-    b.linkCenter && `Medical Center: ${b.linkCenter}`,
-    `Payment Link: ${b.payLink}`,
-    b.reference && `Reference: ${b.reference}`,
-  ]
-    .filter(Boolean)
-    .join('\n');
 
 /** Under the name: the reference (who sent the candidate), changed in place; "+ Reference" when there is none */
 function RefLine({ b, onSave }) {
@@ -254,6 +205,132 @@ function ColumnsMenu({ show, toggle, admin }) {
   );
 }
 
+// ---- Export: the bookings the filters show (all pages, at most 5000) as Excel (CSV) or PDF (the browser's print)
+const STATE_WORD = { complete: 'Complete', expired: 'Expired', '': 'Open' };
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+function exportRows(items, now, admin) {
+  const head = ['Date', 'Time', 'Applicant', 'Passport', 'Gender', 'City', 'Travelling to', 'Medical center', 'Status', 'Reference', ...(admin ? ['Made by'] : []), 'Pay link'];
+  const rows = items.map((b) => [
+    fmtDate(b.linkedAt),
+    b.linkedAt ? fmtClock(b.linkedAt) : '',
+    nameOf(b),
+    b.passportNumber,
+    b.gender ? b.gender[0].toUpperCase() + b.gender.slice(1) : '',
+    cityName(b.linkCountry, b.linkCity) || b.linkCity || '',
+    travelName(b.linkTravel) || b.linkTravel || '',
+    b.linkCenter || '',
+    STATE_WORD[stateOf(b, leftOf(b, now))],
+    b.reference || '',
+    ...(admin ? [b.createdBy?.name || 'Deleted user'] : []),
+    b.payLink,
+  ]);
+  return [head, rows];
+}
+
+/** The PDF: a plain table in a new window, and the browser's Print (Save as PDF) */
+function printBookings(w, head, rows, title, sub) {
+  const pay = head.length - 1; // the pay link: too long for paper, left out
+  w.document.open();
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
+    @page { size: A4 landscape; margin: 12mm; }
+    body { font: 11px/1.4 system-ui, 'Segoe UI', sans-serif; color: #0f172a; margin: 0; }
+    h1 { font-size: 16px; margin: 0 0 2px; } p { margin: 0 0 10px; color: #475569; }
+    table { width: 100%; border-collapse: collapse; } th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+    th { background: #f1f5f9; font-size: 10px; text-transform: uppercase; letter-spacing: .03em; } tr { break-inside: avoid; }
+    td.n { color: #64748b; } .Complete { color: #15803d; font-weight: 600; } .Expired { color: #94a3b8; }
+  </style></head><body><h1>${esc(title)}</h1><p>${esc(sub)}</p><table><thead><tr><th>#</th>${head
+    .slice(0, pay)
+    .map((h) => `<th>${esc(h)}</th>`)
+    .join('')}</tr></thead><tbody>${rows
+    .map((r, i) => `<tr><td class="n">${i + 1}</td>${r.slice(0, pay).map((c, j) => `<td${head[j] === 'Status' ? ` class="${esc(c)}"` : ''}>${esc(c)}</td>`).join('')}</tr>`)
+    .join('')}</tbody></table></body></html>`);
+  w.document.close();
+  w.focus();
+  setTimeout(() => w.print(), 300);
+}
+
+function ExportMenu({ params, admin, range }) {
+  const [busy, setBusy] = useState('');
+  const run = async (kind) => {
+    // The PDF window opens now (a window opened after waiting is blocked by the browser), filled when the list comes
+    const w = kind === 'pdf' ? window.open('', '_blank') : null;
+    if (w) w.document.write('<p style="font:14px system-ui;padding:24px">Preparing the PDF…</p>');
+    setBusy(kind);
+    try {
+      const { data } = await api.get('/wafid/bookings/export', { params });
+      if (!data.items.length) {
+        w?.close();
+        return toast('No bookings to export in these filters', { icon: 'ℹ️' });
+      }
+      const [head, rows] = exportRows(data.items, data.now || Date.now(), admin);
+      const day = new Date().toISOString().slice(0, 10);
+      const sub = `${rangeText(range)} · ${data.items.length} booking${data.items.length === 1 ? '' : 's'} · Made ${fmtDate(new Date())} ${fmtClock(new Date())}`;
+      if (kind === 'csv') downloadCSV(`wafid-bookings-${day}.csv`, [head, ...rows]);
+      else if (w) printBookings(w, head, rows, 'Wafid bookings', sub);
+      else toast.error('The browser blocked the new window — allow pop-ups for MediDesk');
+      if (data.total > data.items.length) toast(`Only the first ${data.items.length} of ${data.total} — choose fewer dates`, { icon: '⚠️' });
+    } catch (e) {
+      w?.close();
+      toast.error(errMsg(e));
+    } finally {
+      setBusy('');
+    }
+  };
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" className="btn btn-outline flex-1 border-base-300 font-normal sm:flex-none" disabled={!!busy} aria-label="Export">
+          {busy ? <span className="loading loading-spinner loading-xs" /> : <FaFileExport className="opacity-60" />} Export
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-60">
+        <DropdownMenuLabel className="font-normal text-base-content/60">The bookings these filters show</DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem className="gap-2.5" onSelect={() => run('csv')}>
+          <FaFileCsv className="text-success" /> Excel (.csv)
+        </DropdownMenuItem>
+        <DropdownMenuItem className="gap-2.5" onSelect={() => run('pdf')}>
+          <FaFilePdf className="text-error" /> PDF (print)
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** Alerts for my pay links (2 minutes left, Complete): a sound, and browser notifications if turned on */
+function AlertsMenu() {
+  const a = useAlertSettings();
+  const on = a.notify || a.sound;
+  const toggleNotify = async () => {
+    if (a.notify) return setAlertSettings({ notify: false });
+    if (!(await enableNotify())) toast.error('The browser did not allow notifications — allow them for MediDesk in the site settings (🔒 next to the address)');
+    else toast.success('Notifications on: you will hear and see it even in another tab');
+  };
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" className="btn btn-outline btn-square border-base-300" aria-label="Pay link alerts" title="Alerts for my pay links">
+          {on ? <FaBell className={a.notify ? 'text-primary' : 'opacity-60'} /> : <FaBellSlash className="opacity-50" />}
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-72">
+        <DropdownMenuLabel>
+          Alerts for my pay links
+          <span className="block text-xs font-normal text-base-content/60">When 2 minutes are left, and when one is Complete</span>
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem className="gap-2.5" disabled={!notifySupported()} onSelect={(e) => (e.preventDefault(), toggleNotify())}>
+          <input type="checkbox" className="toggle toggle-xs toggle-primary" checked={a.notify} readOnly tabIndex={-1} /> Browser notification
+        </DropdownMenuItem>
+        <DropdownMenuItem className="gap-2.5" onSelect={(e) => (e.preventDefault(), setAlertSettings({ sound: !a.sound }), !a.sound && playChime('done'))}>
+          <input type="checkbox" className="toggle toggle-xs toggle-primary" checked={a.sound} readOnly tabIndex={-1} /> Sound
+          <FaVolumeHigh className="ml-auto opacity-40" />
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 /** Loading: 8 rows shaped like the list, with a light sweeping across them */
 function BookingSkeleton() {
   const bar = 'rounded-md bg-base-300/70';
@@ -353,7 +430,6 @@ function Center({ b, reading }) {
 }
 
 
-const nameOf = (b) => [b.firstName, b.lastName].filter((x) => x && x !== '.').join(' ') || '—';
 const when = (b) => b.linkedAt || b.updatedAt;
 
 
@@ -373,6 +449,8 @@ export default function WafidBookings() {
     setSearch(urlQ);
   }, [urlQ]);
   const [who, setWho] = useState('');
+  const [range, setRangeRaw] = useDateRange('all');
+  const setRange = (v) => (setRangeRaw(v), setPage(1));
   const [page, setPage] = useState(1);
   const [data, setData] = useState(null);
   // The time now, by the server's clock, every second (for the countdowns)
@@ -400,10 +478,12 @@ export default function WafidBookings() {
     return () => window.removeEventListener(FILL_LINK_EVENT, again);
   }, []);
 
+  // The list's filters (also what Export takes)
+  const filters = { q: search || undefined, user: who || undefined, from: range.from || undefined, to: range.to || undefined };
   useEffect(() => {
     let alive = true;
     api
-      .get('/wafid/bookings', { params: { q: search || undefined, user: who || undefined, page, limit: 20 } })
+      .get('/wafid/bookings', { params: { ...filters, page, limit: 20 } })
       .then((r) => {
         if (!alive) return;
         setData(r.data);
@@ -416,7 +496,7 @@ export default function WafidBookings() {
     return () => {
       alive = false;
     };
-  }, [search, who, page, tick]);
+  }, [search, who, range.from, range.to, page, tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Checking a link: the extension (1.6+) opens the pay link in a minimized window and reads it (nothing is
   // pressed or sent). Its slip → Complete (paid); past 10 minutes and Wafid says "This payment session has
@@ -448,6 +528,7 @@ export default function WafidBookings() {
         const at = new Date().toISOString();
         setData((d) => d && { ...d, items: d.items.map((x) => (x._id === b._id ? { ...x, linkCenter: center || x.linkCenter, linkStatus: status || x.linkStatus, linkCheckedAt: status ? at : x.linkCheckedAt } : x)) });
       }
+      if (status === 'complete') window.dispatchEvent(new Event(BOOKING_CHANGED)); // the alert (sound, notification)
       if (status === 'complete') toast.success(`${who}: Complete${center ? ` · ${center}` : ''}`);
       else if (silent) return;
       else if (status === 'expired') toast(`${who}: Expired — Wafid says the payment session has expired`, { icon: '⌛' });
@@ -490,14 +571,14 @@ export default function WafidBookings() {
       </PageHeader>
 
       <div className="rounded-box border border-base-300 bg-base-100">
-        <div className="flex flex-col gap-2 border-b border-base-300 p-3 sm:flex-row sm:items-center sm:p-4">
-          <label className="input w-full sm:max-w-sm">
+        <div className="flex flex-col gap-2 border-b border-base-300 p-3 sm:flex-row sm:flex-wrap sm:items-center sm:p-4">
+          <label className="input w-full sm:w-auto sm:min-w-44 sm:max-w-sm sm:flex-1">
             <FaMagnifyingGlass className="opacity-50" />
             <input type="search" placeholder="Name or passport" value={q} onChange={(e) => setQ(e.target.value)} />
           </label>
           {admin && data?.users?.length > 0 && (
             <select
-              className="select w-full sm:w-56"
+              className="select w-full sm:w-48"
               value={who}
               onChange={(e) => {
                 setWho(e.target.value);
@@ -513,14 +594,19 @@ export default function WafidBookings() {
               ))}
             </select>
           )}
+          <DateRange value={range} onChange={setRange} />
           <ColumnsMenu show={show} toggle={toggleCol} admin={admin} />
+          <span className="flex w-full gap-2 sm:w-auto">
+            <ExportMenu params={filters} admin={admin} range={range} />
+            <AlertsMenu />
+          </span>
           {data && <span className="whitespace-nowrap text-sm text-base-content/60 sm:ml-auto">{data.total} booking{data.total === 1 ? '' : 's'}</span>}
         </div>
 
         {!data ? (
           <BookingSkeleton />
         ) : !data.items.length ? (
-          <Empty text={search || who ? 'No booking matches' : 'No pay links yet — make one on “Wafid booking”'} />
+          <Empty text={search || who || range.key !== 'all' ? 'No booking matches' : 'No pay links yet — make one on “Wafid booking”'} />
         ) : (
           <>
             {/* Computer: table */}
@@ -549,7 +635,7 @@ export default function WafidBookings() {
                       <td className="relative max-w-[18rem] font-medium">
                         <Accent />
                         <span className="flex items-center gap-2">
-                          <span className="truncate">{nameOf(b)}</span>
+                          <Link to={`/candidates/${encodeURIComponent(b.passportNumber)}`} className="truncate hover:text-primary hover:underline" title="Open the candidate">{nameOf(b)}</Link>
                           {open && <ActiveBadge />}
                         </span>
                         <Center b={b} reading={reading === b._id && !auto} />
@@ -586,6 +672,7 @@ export default function WafidBookings() {
                           <LinkTime left={left} status={status} checking={reading === b._id && !auto} />
                           <CheckButton busy={reading === b._id} off={!!reading} onClick={() => check(b)} />
                           {!gone && <CopyButton text={detailsOf(b)} label="Copy details" Icon={FaClipboardList} />}
+                          {!gone && <WhatsAppButton b={b} />}
                         </span>
                       </td>
                       )}
@@ -625,7 +712,7 @@ export default function WafidBookings() {
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="flex items-center gap-2 font-medium">
-                      <span className="truncate">{nameOf(b)}</span>
+                      <Link to={`/candidates/${encodeURIComponent(b.passportNumber)}`} className="truncate hover:text-primary hover:underline" title="Open the candidate">{nameOf(b)}</Link>
                       {open && <ActiveBadge />}
                     </p>
                     <Center b={b} reading={reading === b._id && !auto} />
@@ -647,6 +734,7 @@ export default function WafidBookings() {
                       <LinkTime left={left} status={status} checking={reading === b._id && !auto} />
                       <CheckButton busy={reading === b._id} off={!!reading} onClick={() => check(b)} />
                       {!gone && <CopyButton text={detailsOf(b)} label="Copy details" Icon={FaClipboardList} />}
+                          {!gone && <WhatsAppButton b={b} />}
                     </div>
                     )}
                   </div>
