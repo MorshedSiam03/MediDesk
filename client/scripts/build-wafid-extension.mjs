@@ -86,9 +86,11 @@ const bridgeMd = `// MediDesk Wafid: lets MediDesk save a candidate on Wafid in 
     if (warm) port.postMessage({ type: 'warm', url: String(warm.url || '') });
     else port.postMessage({ type: 'start', job: String(j.job || ''), url: String(j.url || '') });
   });
-  // A pay link made in a tab "Fill on Wafid" opened (1.6): background.js hands it to MediDesk's open pages
+  // A pay link made in a tab "Fill on Wafid" opened (1.6): background.js hands it to MediDesk's open pages.
+  // And whether that tab's form was filled (1.6.3): a coin taken for it comes back if not.
   chrome.runtime.onMessage.addListener(function (m) {
     if (m && m.type === 'fill') window.postMessage({ mdWafidDone: { type: 'fill', job: String(m.job || ''), ok: true, link: String(m.link || ''), center: String(m.center || '') } }, location.origin);
+    if (m && m.type === 'filled') window.postMessage({ mdWafidDone: { type: 'filled', job: String(m.job || ''), ok: !!m.ok, msg: String(m.msg || '') } }, location.origin);
   });
 })();
 `;
@@ -98,7 +100,7 @@ const bridgeWafid = `// MediDesk Wafid: passes the fill code's result to the ext
 window.addEventListener('message', function (e) {
   var r = e.source === window && e.data && e.data.mdWafidResult;
   if (!r) return;
-  try { chrome.runtime.sendMessage({ type: 'result', job: String(r.job || ''), ok: !!r.ok, msg: String(r.msg || ''), link: String(r.link || ''), center: String(r.center || '').slice(0, 200), paid: !!r.paid }); } catch (x) {}
+  try { chrome.runtime.sendMessage({ type: 'result', job: String(r.job || ''), ok: !!r.ok, msg: String(r.msg || ''), link: String(r.link || ''), center: String(r.center || '').slice(0, 200), paid: !!r.paid, filled: !!r.filled }); } catch (x) {}
 });
 `;
 
@@ -226,13 +228,16 @@ chrome.runtime.onMessage.addListener(function (m, sender) {
   // Not a background job: a tab "Fill on Wafid" opened (its job starts with f) got to its pay page, after the
   // person pressed Save. Give the link to MediDesk's open pages; the page that made the job saves it in the list.
   if (!job) {
-    var link = m.ok && /^f[a-z0-9]{6,30}$/.test(m.job || '') && WAFID.test(sender.tab.url || '') && payLink(m.link);
-    if (!link) return;
-    chrome.tabs.query({ url: MD }, function (tabs) {
-      (tabs || []).forEach(function (t) {
-        chrome.tabs.sendMessage(t.id, { type: 'fill', job: m.job, link: link, center: String(m.center || '').slice(0, 200) }).catch(function () {});
+    if (!/^f[a-z0-9]{6,30}$/.test(m.job || '') || !WAFID.test(sender.tab.url || '')) return;
+    var toMd = function (msg) {
+      chrome.tabs.query({ url: MD }, function (tabs) {
+        (tabs || []).forEach(function (t) { chrome.tabs.sendMessage(t.id, msg).catch(function () {}); });
       });
-    });
+    };
+    var link = m.ok && payLink(m.link);
+    if (link) return toMd({ type: 'fill', job: m.job, link: link, center: String(m.center || '').slice(0, 200) });
+    // The form was filled, or could not be (1.6.3): MediDesk gives the coin back if not
+    if (m.filled || !m.ok) toMd({ type: 'filled', job: m.job, ok: !!m.ok && !!m.filled, msg: String(m.msg || '').slice(0, 300) });
     return;
   }
   if (m.job && m.job !== job.id) return;

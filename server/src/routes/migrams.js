@@ -3,7 +3,7 @@ import MigramsForm from '../models/MigramsForm.js';
 import { protect, adminOnly, isAdmin, ownFilter } from '../middleware/auth.js';
 import { asyncHandler, HttpError, escapeRegex, isImageData } from '../utils/helpers.js';
 import { logActivity, diffFields } from '../utils/activity.js';
-import { spendCredit } from '../utils/credits.js';
+import { spendCredit, needCoin } from '../utils/credits.js';
 import { aiBurstLimit, aiDailyLimit, logAiUse, pdfLimit } from '../middleware/security.js';
 import { rememberAgency } from '../utils/agency.js';
 import { buildFwiPdf, FWI_FIELDS } from '../utils/fwiPdf.js';
@@ -97,6 +97,7 @@ router.get(
 // Without a key: 503 + code NO_AI, and the client runs the browser OCR.
 router.post(
   '/scan',
+  needCoin,
   aiBurstLimit,
   aiDailyLimit,
   logAiUse,

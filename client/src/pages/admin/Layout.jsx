@@ -61,12 +61,12 @@ function useTheme() {
 
 
 export default function Layout() {
-  const { user, logout, refreshUser } = useAuth();
+  const { user, logout, refreshUser, setCredits } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [dark, toggleTheme] = useTheme();
   // Pay links made through "Fill on Wafid" come into the booking list from any MediDesk page
-  useWafidFillLinks(can(user, 'wafid'));
+  useWafidFillLinks(can(user, 'wafid'), setCredits);
   // My pay links: 2 minutes left / Complete (sound, and a browser notification when turned on)
   useBookingAlerts(can(user, 'wafid'));
   // Few coins left: a note with a button that tells the admins

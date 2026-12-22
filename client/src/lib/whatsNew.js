@@ -6,6 +6,16 @@ import { isAdmin, can } from './roles';
 //   who: 'admin' (admins only) or 'staff' (not admins); module: 'wafid' | 'migrams' | 'reports' (users with it).
 export const UPDATES = [
   {
+    id: '2026-12-22b',
+    date: '22 Dec 2026',
+    title: 'কাজ না হলে কয়েন ফেরত',
+    points: [
+      { icon: 'coins', who: 'staff', module: 'wafid', title: 'কয়েন ফেরত', text: 'Pay Link তৈরি না হলে বা Wafid ফর্ম পূরণ না হলে কয়েন ফেরত আসে', to: '/wafid' },
+      { icon: 'puzzle', module: 'wafid', title: 'এক্সটেনশন v1.6.3 বাধ্যতামূলক', text: 'Wafid booking পেজ থেকে নতুনটা নামিয়ে বসান', to: '/wafid' },
+      { icon: 'coins', who: 'staff', title: 'কয়েন শেষ হলে আপলোড বন্ধ', text: 'পাসপোর্ট/ফাইল আপলোডের আগে কয়েন কিনে নিন', to: '/coins' },
+    ],
+  },
+  {
     id: '2026-12-22',
     date: '22 Dec 2026',
     title: 'এক্সটেনশন সেটআপের ভিডিও',

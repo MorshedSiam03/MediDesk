@@ -175,6 +175,8 @@ if(d.submit){
 }
 /* The person presses Save: remember the job, so the pay page Wafid then opens sends its link to MediDesk */
 if(d.job)sessionStorage.setItem(S,JSON.stringify({name:who,src:d.src||'',job:d.job,at:Date.now(),manual:1}));
+/* Tell MediDesk whether the form was filled (extension 1.6.3): the coin "Fill on Wafid" took comes back if not */
+if(d.job){var pv=(document.getElementById('id_passport')||{}).value||'',fv=(document.getElementById('id_first_name')||{}).value||'',fok=!!pv&&pv===d.passport&&!!fv;try{window.postMessage({mdWafidResult:{job:d.job,ok:fok,filled:fok,msg:fok?'':'The form was not filled'}},location.origin);}catch(e){}}
 note(who+' filled in (Standard Appointment). Check every field, then press Save and continue.');
 /* Wafid's own scripts may clear these a moment later: tick them again for 8 seconds */
 for(var k=0;k<20;k++){await w(400);tick('appointment_type_0');tick('confirm');}

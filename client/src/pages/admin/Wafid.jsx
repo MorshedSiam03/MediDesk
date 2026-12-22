@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
+import { Link } from 'react-router-dom';
+import { NO_COINS_UPLOAD } from '../../components/admin/NoCoinsUpload';
 import {
+  FaLock,
   FaGear,
   FaCity,
   FaPlaneDeparture,
@@ -61,6 +64,9 @@ import {
   professionFor,
   saveOnWafidInBackground,
   newFillJob,
+  takeFillJob,
+  addCharge,
+  takeCharge,
   FILL_LINK_EVENT,
 } from '../../lib/wafid';
 
@@ -631,7 +637,7 @@ export default function Wafid() {
     if (!same) setSaved(false);
     // Animation only: the fields the scan filled light up one after another
     setFlash({ id: Date.now(), keys: FILL_ORDER.filter((k) => m[k] && m[k] !== 'missing') });
-  });
+  }, !creditOk);
 
   // Drop a passport anywhere on the page
   const takeNewRef = useRef(null);
@@ -705,6 +711,7 @@ export default function Wafid() {
   };
   const takeNew = (files) => {
     if (!files?.length || scan.state.status === 'scanning') return;
+    if (!creditOk) return toast.error(NO_COINS_UPLOAD); // no coin left: the form stays as it is
     clearForm();
     scan.take(files);
   };
@@ -825,25 +832,28 @@ export default function Wafid() {
     } catch {
       /* the bookmark can still read them from the link */
     }
-    try {
-      const { data } = await api.post('/wafid/charge', { passport: c.passportNumber, kind: 'fill' });
-      setCredits(data.credits);
-    } catch (err) {
-      tab?.close();
-      if (err?.response?.status === 402) refreshUser().catch(() => {});
-      return toast.error(errMsg(err));
-    }
     // The pay link Wafid gives once the person presses Save there comes back to the booking list (extension 1.6+)
     const job = newFillJob({
       passport: c.passportNumber,
       name: [c.firstName, c.lastName].filter((x) => x && x !== '.').join(' '),
       linkedFor: { country: settings.country, city: settings.city, traveledCountry: settings.traveledCountry },
     });
+    try {
+      const { data } = await api.post('/wafid/charge', { passport: c.passportNumber, kind: 'fill', job });
+      setCredits(data.credits);
+    } catch (err) {
+      tab?.close();
+      takeFillJob(job);
+      if (err?.response?.status === 402) refreshUser().catch(() => {});
+      return toast.error(errMsg(err));
+    }
+    // The coin is used only once Wafid's form is filled: the extension (1.6.3) says so; if not, it comes back
+    if (!freeUse && wafidExtReady()) addCharge(job, { kind: 'fill', passport: c.passportNumber });
     if (tab) {
       tab.opener = null;
       tab.location.href = wafidLink(c, settings, false, job);
     } else window.open(wafidLink(c, settings, false, job), '_blank', 'noopener');
-    toast.success(freeUse ? 'Wafid opened — the form fills itself (else click the bookmark there)' : 'Wafid opened (1 coin used) — the form fills itself');
+    toast.success(freeUse ? 'Wafid opened — the form fills itself (else click the bookmark there)' : 'Wafid opened (1 coin) — the form fills itself; not filled: the coin comes back');
     setBusy(true);
     try {
       await saveHere(c);
@@ -863,10 +873,12 @@ export default function Wafid() {
     setSaving(true);
     setSaveError('');
     const passportNumber = c.passportNumber;
+    const job = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     let charged = false;
     const giveBack = async () => {
       if (!charged || freeUse) return false;
       charged = false;
+      if (!takeCharge(`l${job}`)) return false; // another MediDesk tab gave it back already
       const back = await api.post('/wafid/refund', { passport: passportNumber }).catch(() => null);
       if (back?.data?.refunded) setCredits(back.data.credits);
       return Boolean(back?.data?.refunded);
@@ -878,11 +890,12 @@ export default function Wafid() {
         const { data } = await api.post('/wafid/charge', { passport: passportNumber, kind: 'link' });
         setCredits(data.credits);
         charged = true;
+        // Kept until the link comes: if MediDesk is closed meanwhile, the coin comes back on the next visit
+        if (!freeUse) addCharge(`l${job}`, { kind: 'link', passport: passportNumber });
       } catch (err) {
         if (err?.response?.status === 402) refreshUser().catch(() => {});
         return toast.error(errMsg(err));
       }
-      const job = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
       const r = await saveOnWafidInBackground(wafidLink(c, settings, true, job), job);
       if (!r.ok) {
         setSaveError(r.msg || 'Wafid did not Link.');
@@ -894,6 +907,7 @@ export default function Wafid() {
       setLinkTime({ passportNumber, link: r.link, secs: (Date.now() - t0) / 1000 });
       toast.success('Saved on Wafid — the payment link is ready');
       charged = false; // used: the link is here
+      takeCharge(`l${job}`);
       await api.put(`/wafid/candidates/${encodeURIComponent(passportNumber)}`, {
         payLink: r.link,
         linkCenter: r.center || '', // the medical center on the pay page (extension 1.6+)
@@ -1104,6 +1118,15 @@ export default function Wafid() {
                 {finding ? <span className="loading loading-spinner loading-xs" /> : <FaMagnifyingGlass />}
               </button>
             </form>
+            {!creditOk ? (
+              <Link
+                to="/coins"
+                title={NO_COINS_UPLOAD}
+                className="inline-flex h-9 w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-warning/40 bg-warning/10 px-4 text-sm font-semibold transition-colors sm:w-auto hover:bg-warning/20"
+              >
+                <FaLock className="size-3.5 text-warning" /> কয়েন শেষ — আপলোড বন্ধ · Buy coins
+              </Link>
+            ) : (
             <button
               type="button"
               className="inline-flex h-9 w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-primary/25 bg-primary/5 px-4 text-sm font-semibold text-primary transition-colors sm:w-auto hover:border-primary/40 hover:bg-primary/10 disabled:cursor-wait disabled:opacity-70"
@@ -1112,6 +1135,7 @@ export default function Wafid() {
             >
               {st.status === 'scanning' ? <span className="loading loading-spinner loading-xs" /> : <LuScanLine className="size-4.5 opacity-80" />} Upload Passport &amp; Auto-Fill
             </button>
+            )}
             <NextButton className="btn-sm btn-ghost" onClick={next} title="Clear for the next candidate" />
             <input
               ref={fileRef}
@@ -1289,8 +1313,8 @@ export default function Wafid() {
             <div className="grid h-full place-items-center rounded-3xl border-[3px] border-dashed border-primary bg-base-100/60">
               <div className="drop-pulse text-center">
                 <FaCloudArrowUp className="mx-auto mb-2 text-5xl text-primary" />
-                <p className="font-display text-xl font-bold text-primary">Drop passport here</p>
-                <p className="mt-1 text-sm text-base-content/60">The form fills itself</p>
+                <p className="font-display text-xl font-bold text-primary">{creditOk ? 'Drop passport here' : 'কয়েন শেষ — আপলোড বন্ধ'}</p>
+                <p className="mt-1 text-sm text-base-content/60">{creditOk ? 'The form fills itself' : 'কয়েন কিনুন, তারপর আপলোড করুন'}</p>
               </div>
             </div>
           </motion.div>

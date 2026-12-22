@@ -30,6 +30,9 @@ const wafidCandidateSchema = new mongoose.Schema(
     linkedAt: { type: Date, default: null },
     // "Create Pay Link" took a credit at this time and no link has come yet (given back if it fails)
     linkCharge: { type: Date, default: null },
+    // "Fill on Wafid" took a credit for this tab (job id f…) at this time, and Wafid's form has not said it was filled
+    // yet: given back if it was not (POST /refund kind fill); taken out once it was (POST /filled)
+    fillCharges: { type: [{ _id: false, job: String, at: Date }], default: [] },
     linkCountry: { type: String, trim: true, match: [/^([A-Z]{2,3})?$/, 'Country code'], default: '' },
     linkCity: { type: String, trim: true, match: [/^(\d{1,6})?$/, 'City id'], default: '' },
     linkTravel: { type: String, trim: true, match: [/^([A-Z]{2,3})?$/, 'Country code'], default: '' },

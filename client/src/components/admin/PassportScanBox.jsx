@@ -3,12 +3,18 @@ import toast from 'react-hot-toast';
 import { FaPassport, FaWandMagicSparkles, FaCircleCheck, FaTriangleExclamation, FaCloudArrowUp, FaRotateRight } from 'react-icons/fa6';
 import { formFromScan, aiScanPassport } from '../../lib/migrams';
 import ImageViewer, { rotateImage } from './ImageViewer';
+import NoCoinsUpload, { NO_COINS_UPLOAD } from './NoCoinsUpload';
+import { useAuth } from '../../context/AuthContext';
+import { hasCredit } from '../../lib/roles';
 
 const TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
 
 /** Scan a passport copy and fill the form */
 export default function PassportScanBox({ onFilled, sub = 'Scan it to fill the form' }) {
   const inputRef = useRef(null);
+  const { user } = useAuth();
+  // No coin left (staff): no upload (the server refuses the AI scan too)
+  const locked = !hasCredit(user);
   const [state, setState] = useState({ status: 'idle', progress: 0, msg: '', found: [] });
   const [drag, setDrag] = useState(false);
   // Passport images (each page of a PDF): shown to compare with the form
@@ -45,6 +51,10 @@ export default function PassportScanBox({ onFilled, sub = 'Scan it to fill the f
           return;
         }
       } catch (e) {
+        if (e.code === 'NO_COINS') {
+          setState({ status: 'idle', progress: 0, msg: '', found: [] });
+          return toast.error(NO_COINS_UPLOAD);
+        }
         if (e.code === 'AI_LIMIT') toast('AI limit for today is used up — using the slower reader', { icon: 'ℹ️' });
         else if (e.code !== 'NO_AI') toast(`AI could not read it (${e.message}) — using the slower reader`, { icon: 'ℹ️' });
       }
@@ -108,6 +118,7 @@ export default function PassportScanBox({ onFilled, sub = 'Scan it to fill the f
   const take = (list) => {
     const files = [...(list || [])];
     if (!files.length) return;
+    if (locked) return toast.error(NO_COINS_UPLOAD);
     if (files.some((f) => !TYPES.includes(f.type))) return toast.error('Please use JPG, PNG, WEBP or PDF');
     if (files.some((f) => f.size > 25 * 1024 * 1024)) return toast.error('Each file must be 25MB or smaller');
     run(files.slice(0, 4));
@@ -141,7 +152,10 @@ export default function PassportScanBox({ onFilled, sub = 'Scan it to fill the f
       </div>
 
       <div className="p-5">
-        {/* Drop zone */}
+        {/* Drop zone (no coin left: shut) */}
+        {locked && !scanning ? (
+          <NoCoinsUpload />
+        ) : (
         <div
           role="button"
           tabIndex={0}
@@ -193,9 +207,10 @@ export default function PassportScanBox({ onFilled, sub = 'Scan it to fill the f
             </div>
           )}
         </div>
+        )}
         <input ref={inputRef} type="file" accept={TYPES.join(',')} multiple className="hidden" onChange={pick} />
 
-        {!scanning && !done && !failed && (
+        {!locked && !scanning && !done && !failed && (
           <ul className="mt-4 space-y-1.5 text-xs text-base-content/60">
             <li className="flex gap-2">
               <FaCircleCheck className="mt-0.5 shrink-0 text-primary/70" /> Photo page (with the 2 MRZ lines at the bottom)
@@ -237,6 +252,7 @@ export default function PassportScanBox({ onFilled, sub = 'Scan it to fill the f
               urls={previews}
               busy={scanning}
               onRescan={async (rots) => {
+                if (locked) return toast.error(NO_COINS_UPLOAD);
                 const turned = await Promise.all(pagesRef.current.map((img, i) => rotateImage(img, rots[i] || 0)));
                 run(turned);
               }}

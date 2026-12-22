@@ -3,7 +3,7 @@ import { Router } from 'express';
 import WafidCandidate from '../models/WafidCandidate.js';
 import { protect, ownFilter } from '../middleware/auth.js';
 import { asyncHandler, HttpError, escapeRegex, isImageData } from '../utils/helpers.js';
-import { spendCredit } from '../utils/credits.js';
+import { spendCredit, needCoin } from '../utils/credits.js';
 import { aiBurstLimit, aiDailyLimit, logAiUse } from '../middleware/security.js';
 import { logActivity } from '../utils/activity.js';
 import User from '../models/User.js';
@@ -43,6 +43,7 @@ router.get(
 // Without a key: 503 + code NO_AI, and the client reads the MRZ in the browser.
 router.post(
   '/scan',
+  needCoin,
   aiBurstLimit,
   aiDailyLimit,
   logAiUse,
@@ -70,37 +71,64 @@ router.post(
 );
 
 // Credits: "Fill on Wafid" and "Create Pay Link" use 1 credit each (admins: free).
-// { passport, kind: 'fill' | 'link' } -> { credits } (402 when there is none left).
-// A pay link's credit is given back (POST /refund) if no link comes within 15 minutes of taking it.
+// { passport, kind: 'fill' | 'link', job } -> { credits } (402 when there is none left). job: the Fill tab's id (f…).
+// Given back (POST /refund) within 15 minutes of taking it: a pay link's if no link came, a fill's if Wafid's
+// form was not filled (the extension says so, or says nothing).
 const LINK_REFUND_MS = 15 * 60 * 1000;
+const FILL_JOB = /^f[a-z0-9]{6,30}$/;
 router.post(
   '/charge',
   asyncHandler(async (req, res) => {
     const passportNumber = cleanPassport(req.body?.passport);
     if (passportNumber.length < 5) throw new HttpError(400, 'Enter the passport number');
     const kind = req.body?.kind === 'link' ? 'link' : 'fill';
+    const job = FILL_JOB.test(String(req.body?.job || '')) ? String(req.body.job) : '';
     const credit = await spendCredit(req);
+    const own = { createdBy: req.user._id, passportNumber };
     if (kind === 'link' && credit.credits !== null) {
-      await WafidCandidate.updateOne({ createdBy: req.user._id, passportNumber }, { $set: { linkCharge: new Date() } }, { upsert: true });
+      await WafidCandidate.updateOne(own, { $set: { linkCharge: new Date() } }, { upsert: true });
+    }
+    if (kind === 'fill' && job && credit.credits !== null) {
+      // Ones too old to give back are dropped first
+      await WafidCandidate.updateOne(own, { $pull: { fillCharges: { at: { $lt: new Date(Date.now() - LINK_REFUND_MS) } } } });
+      await WafidCandidate.updateOne(own, { $push: { fillCharges: { $each: [{ job, at: new Date() }], $slice: -20 } } }, { upsert: true });
     }
     logActivity(req, kind === 'link' ? 'wafid.link' : 'wafid.fill', { type: 'wafid', label: passportNumber }, credit.credits === null ? 'Admin: free' : `1 coin · Balance: ${credit.credits}`);
     res.json({ credits: credit.credits });
   })
 );
 
-// "Create Pay Link" failed: give its credit back (only a credit taken for it in the last 15 minutes, and only once)
+// "Create Pay Link" gave no link, or "Fill on Wafid" (kind fill, with its job) did not fill Wafid's form: give its
+// credit back (only a credit taken for it in the last 15 minutes, and only once)
 router.post(
   '/refund',
   asyncHandler(async (req, res) => {
     const passportNumber = cleanPassport(req.body?.passport);
-    const c = await WafidCandidate.findOneAndUpdate(
-      { createdBy: req.user._id, passportNumber, linkCharge: { $gte: new Date(Date.now() - LINK_REFUND_MS) } },
-      { $set: { linkCharge: null } }
-    );
+    const since = new Date(Date.now() - LINK_REFUND_MS);
+    const fill = req.body?.kind === 'fill';
+    const job = String(req.body?.job || '');
+    if (fill && !FILL_JOB.test(job)) return res.json({ refunded: false, credits: null });
+    const c = fill
+      ? await WafidCandidate.findOneAndUpdate(
+          { createdBy: req.user._id, passportNumber, fillCharges: { $elemMatch: { job, at: { $gte: since } } } },
+          { $pull: { fillCharges: { job } } }
+        )
+      : await WafidCandidate.findOneAndUpdate({ createdBy: req.user._id, passportNumber, linkCharge: { $gte: since } }, { $set: { linkCharge: null } });
     if (!c) return res.json({ refunded: false, credits: null });
     const user = await User.findByIdAndUpdate(req.user._id, { $inc: { credits: 1 } }, { new: true });
-    logActivity(req, 'wafid.refund', { type: 'wafid', label: passportNumber }, `No link came: 1 coin back · Balance: ${user.credits}`);
+    logActivity(req, 'wafid.refund', { type: 'wafid', label: passportNumber }, `${fill ? 'Wafid form not filled' : 'No link came'}: 1 coin back · Balance: ${user.credits}`);
     res.json({ refunded: true, credits: user.credits });
+  })
+);
+
+// "Fill on Wafid" filled Wafid's form (the extension said so): its credit is used, and can no longer be given back
+router.post(
+  '/filled',
+  asyncHandler(async (req, res) => {
+    const passportNumber = cleanPassport(req.body?.passport);
+    const job = String(req.body?.job || '');
+    if (FILL_JOB.test(job)) await WafidCandidate.updateOne({ createdBy: req.user._id, passportNumber }, { $pull: { fillCharges: { job } } });
+    res.json({ ok: true });
   })
 );
 

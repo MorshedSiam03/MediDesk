@@ -44,7 +44,8 @@ import { Cap, F, Segmented, Card } from '../../components/admin/FormBits';
 import { AnimatedModal } from '../../components/admin/ui';
 import PdfPage from '../../components/admin/PdfPage';
 import { useAuth } from '../../context/AuthContext';
-import { isAdmin } from '../../lib/roles';
+import { isAdmin, hasCredit } from '../../lib/roles';
+import NoCoinsUpload, { NO_COINS_UPLOAD } from '../../components/admin/NoCoinsUpload';
 import { readMigramsPdf } from '../../lib/migramsPdf';
 
 const DATE_RE = /^\d{2}\/\d{2}\/\d{4}$/;
@@ -66,8 +67,11 @@ function MigramsPicker({ onPick, onFile, picked }) {
   const [items, setItems] = useState(null);
   const [reading, setReading] = useState(false);
   const fileRef = useRef(null);
+  // No coin left (staff): no PDF upload
+  const locked = !hasCredit(useAuth().user);
   const upload = async (file) => {
     if (!file) return;
+    if (locked) return toast.error(NO_COINS_UPLOAD);
     if (file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name)) return toast.error('Choose the MiGRAMS form PDF');
     setReading(true);
     try {
@@ -109,6 +113,11 @@ function MigramsPicker({ onPick, onFile, picked }) {
       </div>
       <div className="p-5">
         <input ref={fileRef} type="file" accept="application/pdf,.pdf" className="hidden" onChange={(e) => upload(e.target.files?.[0])} />
+        {locked ? (
+          <div className="mb-3">
+            <NoCoinsUpload compact />
+          </div>
+        ) : (
         <button
           type="button"
           disabled={reading}
@@ -128,6 +137,7 @@ function MigramsPicker({ onPick, onFile, picked }) {
             <span className="block text-xs text-base-content/55">Drop the form here or click to choose</span>
           </span>
         </button>
+        )}
         <label className="input w-full">
           <FaMagnifyingGlass className="opacity-50" />
           <input type="search" placeholder="Name or passport number" value={q} onChange={(e) => setQ(e.target.value)} />

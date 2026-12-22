@@ -24,3 +24,15 @@ export async function spendCredit(req) {
     },
   };
 }
+
+/** No coins left (staff): what the page says */
+export const NO_COINS_MSG = 'কয়েন শেষ। “Buy coins” থেকে কয়েন কিনুন।';
+
+/**
+ * Reading a passport (AI scan) is only for someone who can then use it: a staff user with no coin left gets
+ * 402 + code NO_COINS (the page then does not fall back to the browser reader either). Admins: always.
+ */
+export function needCoin(req, res, next) {
+  if (req.user?.role === 'admin' || (req.user?.credits || 0) >= 1) return next();
+  return res.status(402).json({ code: 'NO_COINS', message: NO_COINS_MSG });
+}

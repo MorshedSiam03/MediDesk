@@ -131,9 +131,9 @@ export const wafidLink = (c, s, submit, job) =>
 
 /** The extension's version, if it is installed (it marks MediDesk's pages); background saving needs 1.4 or later */
 export const wafidExtVersion = () => (typeof document === 'undefined' ? '' : document.documentElement.getAttribute('data-md-wafid-ext') || '');
-export const WAFID_EXT_VERSION = '1.6.2';
+export const WAFID_EXT_VERSION = '1.6.3';
 // Older than this must be updated before Wafid booking works (mandatory update)
-export const WAFID_EXT_MIN = '1.6.2';
+export const WAFID_EXT_MIN = '1.6.3';
 // The YouTube tutorial: setting up the extension
 export const WAFID_SETUP_VIDEO = 'yYJ0hMrwGzE';
 const atLeast = (v, min) => {
@@ -263,3 +263,45 @@ export function takeFillJob(job) {
 
 /** Fired on window when a "Fill on Wafid" pay link was saved: detail { passport, link, center } */
 export const FILL_LINK_EVENT = 'medidesk:wafid-fill-link';
+
+/*
+ * Coins taken for "Fill on Wafid" (kind fill, id = its job) and "Create Pay Link" (kind link) that may still come
+ * back: kept here until the form is filled / the link comes. useWafidFillLinks gives back what did not work out,
+ * also after MediDesk was closed and opened again (the server gives back only within 15 minutes, and only once).
+ */
+const CHARGES = 'medidesk_wafid_charges';
+export const CHARGE_WAIT = 3 * 60 * 1000; // no word from the extension in this time: it did not work
+const readCharges = () => {
+  try {
+    const all = JSON.parse(localStorage.getItem(CHARGES) || '{}');
+    return Object.fromEntries(Object.entries(all).filter(([, v]) => v && Date.now() - v.at < 15 * 60 * 1000));
+  } catch {
+    return {};
+  }
+};
+const writeCharges = (all) => {
+  try {
+    localStorage.setItem(CHARGES, JSON.stringify(all));
+  } catch {
+    /* ignore */
+  }
+};
+/** A coin was taken: { kind: 'fill' | 'link', passport } under this id */
+export function addCharge(id, info) {
+  writeCharges({ ...readCharges(), [id]: { ...info, at: Date.now() } });
+}
+/** Takes one out (once: another MediDesk tab then finds it gone) → its info, or null */
+export function takeCharge(id) {
+  const all = readCharges();
+  const info = all[id] || null;
+  if (info) {
+    delete all[id];
+    writeCharges(all);
+  }
+  return info;
+}
+/** The ids waited for longer than CHARGE_WAIT */
+export const overdueCharges = () =>
+  Object.entries(readCharges())
+    .filter(([, v]) => Date.now() - v.at > CHARGE_WAIT)
+    .map(([id]) => id);

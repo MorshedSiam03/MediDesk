@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import api from '../../lib/api';
 import { rotateImage } from './ImageViewer';
+import { NO_COINS_UPLOAD } from './NoCoinsUpload';
 
 // Wafid booking's own passport reader: only the data page, only what Wafid's form needs
 // (names, passport number, birth, gender, issue / expiry dates, issue place, National ID).
@@ -165,7 +166,10 @@ function fromMrz(r) {
  * onFilled(candidateFields, mrzOnly, verified) gets what was read; verified.passportNumber / lastName / firstName
  * are true only when the printed text and the MRZ agree.
  */
-export function useWafidScan(onFilled) {
+export function useWafidScan(onFilled, locked = false) {
+  // No coin left (staff): no reading (the server refuses the AI too)
+  const lockedRef = useRef(locked);
+  lockedRef.current = locked;
   const [state, setState] = useState({ status: 'idle', progress: 0, found: 0 });
   const [previews, setPreviews] = useState([]);
   useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
@@ -203,6 +207,10 @@ export function useWafidScan(onFilled) {
         if (Object.keys(r.candidate || {}).length >= 3) ai = r;
       } catch (e) {
         lastErr = e;
+      }
+      if (lastErr?.code === 'NO_COINS') {
+        setState({ status: 'idle', progress: 0, found: 0 });
+        return toast.error(NO_COINS_UPLOAD);
       }
       if (ai && !ai.sure) {
         await mrzBy(20000); // not sure: worth waiting for the MRZ reading (usually done by now)
@@ -254,11 +262,12 @@ export function useWafidScan(onFilled) {
   const take = (list) => {
     const files = [...(list || [])];
     if (!files.length || state.status === 'scanning') return;
+    if (lockedRef.current) return toast.error(NO_COINS_UPLOAD);
     if (files.some((f) => !SCAN_TYPES.includes(f.type))) return toast.error('Please use JPG, PNG, WEBP or PDF');
     if (files.some((f) => f.size > 25 * 1024 * 1024)) return toast.error('Each file must be 25MB or smaller');
     run(files.slice(0, 2));
   };
-  const rescan = async (rots) => run(await Promise.all(pagesRef.current.map((img, i) => rotateImage(img, rots[i] || 0))), true);
+  const rescan = async (rots) => (lockedRef.current ? toast.error(NO_COINS_UPLOAD) : run(await Promise.all(pagesRef.current.map((img, i) => rotateImage(img, rots[i] || 0))), true));
   const clear = () => {
     setPreviews([]);
     pagesRef.current = [];
