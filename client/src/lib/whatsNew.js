@@ -6,6 +6,14 @@ import { isAdmin, can } from './roles';
 //   who: 'admin' (admins only) or 'staff' (not admins); module: 'wafid' | 'migrams' | 'reports' (users with it).
 export const UPDATES = [
   {
+    id: '2026-12-22',
+    date: '22 Dec 2026',
+    title: 'এক্সটেনশন সেটআপের ভিডিও',
+    points: [
+      { icon: 'video', module: 'wafid', title: 'ভিডিও দেখে সেটআপ করুন', text: 'Wafid booking → Extension: ধাপে ধাপে ভিডিও টিউটোরিয়াল', to: '/wafid' },
+    ],
+  },
+  {
     id: '2026-12-20b',
     date: '20 Dec 2026',
     title: 'Wafid এক্সটেনশন v1.6.2 বাধ্যতামূলক',

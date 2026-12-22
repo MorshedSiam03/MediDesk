@@ -134,6 +134,8 @@ export const wafidExtVersion = () => (typeof document === 'undefined' ? '' : doc
 export const WAFID_EXT_VERSION = '1.6.2';
 // Older than this must be updated before Wafid booking works (mandatory update)
 export const WAFID_EXT_MIN = '1.6.2';
+// The YouTube tutorial: setting up the extension
+export const WAFID_SETUP_VIDEO = 'yYJ0hMrwGzE';
 const atLeast = (v, min) => {
   const a = String(v).split('.').map(Number);
   const b = String(min).split('.').map(Number);

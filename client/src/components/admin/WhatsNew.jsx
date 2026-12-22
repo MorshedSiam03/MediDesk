@@ -1,9 +1,9 @@
 import { useNavigate } from 'react-router-dom';
-import { Sparkles, Coins, ListChecks, BellRing, ChartColumn, Smartphone, ChevronRight, Puzzle } from 'lucide-react';
+import { Sparkles, Coins, ListChecks, BellRing, ChartColumn, Smartphone, ChevronRight, Puzzle, PlayCircle } from 'lucide-react';
 import { AnimatedModal } from './ui';
 import { pointsFor } from '../../lib/whatsNew';
 
-const ICON = { coins: Coins, list: ListChecks, bell: BellRing, chart: ChartColumn, phone: Smartphone, puzzle: Puzzle };
+const ICON = { coins: Coins, list: ListChecks, bell: BellRing, chart: ChartColumn, phone: Smartphone, puzzle: Puzzle, video: PlayCircle };
 const TINT = {
   coins: 'bg-amber-400/15 text-amber-600 dark:text-amber-300',
   list: 'bg-primary/10 text-primary',
@@ -11,6 +11,7 @@ const TINT = {
   chart: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-300',
   phone: 'bg-sky-500/10 text-sky-600 dark:text-sky-300',
   puzzle: 'bg-red-500/10 text-red-600 dark:text-red-300',
+  video: 'bg-red-500/10 text-red-600 dark:text-red-300',
 };
 
 /** "What's new": the updates this user has not seen, once after MediDesk opens (or from the menu); fits one screen */

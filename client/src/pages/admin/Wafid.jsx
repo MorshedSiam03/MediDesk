@@ -34,6 +34,7 @@ import { Cap } from '../../components/admin/FormBits';
 import SegmentedToggle from '../../components/admin/SegmentedToggle';
 import { DownloadButton, NextButton, PayLinkButton, PayLinkBox } from '../../components/admin/WafidButtons';
 import ImageViewer from '../../components/admin/ImageViewer';
+import { VideoThumb, VideoPlayer } from '../../components/admin/VideoGuide';
 import { explainWafidError } from '../../lib/wafidErrors';
 import { useWafidScan, SCAN_TYPES } from '../../components/admin/wafidScan';
 import {
@@ -50,6 +51,7 @@ import {
   wafidLink,
   WAFID_EXTENSION_ZIP,
   WAFID_EXT_VERSION,
+  WAFID_SETUP_VIDEO,
   wafidExtReady,
   wafidExtOutdated,
   wafidExtVersion,
@@ -229,6 +231,11 @@ const SPARKLES = [
 
 function SetupModal({ open, onClose }) {
   const ref = useRef(null);
+  // The tutorial video: playing across the whole box
+  const [video, setVideo] = useState(false);
+  useEffect(() => {
+    if (!open) setVideo(false);
+  }, [open]);
   // React does not render javascript: links, so the bookmark's address is set on the element itself
   useEffect(() => {
     if (open) setTimeout(() => ref.current?.setAttribute('href', WAFID_BOOKMARKLET), 0);
@@ -261,6 +268,11 @@ function SetupModal({ open, onClose }) {
     <AnimatedModal open={open} onClose={onClose} title="MediDesk Wafid এক্সটেনশন" wide>
       {/* Two columns on a computer (left: status, download, tabs; right: the steps), so it fits the screen;
           in a short window the steps sit closer together, so it fits without a scrollbar */}
+      {video && (
+        <div className="mb-5">
+          <VideoPlayer id={WAFID_SETUP_VIDEO} title="MediDesk Wafid এক্সটেনশন সেটআপ" onClose={() => setVideo(false)} />
+        </div>
+      )}
       <div className="grid gap-5 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <div className="min-w-0">
           <p className="text-sm text-base-content/65">
@@ -288,6 +300,7 @@ function SetupModal({ open, onClose }) {
           <DownloadButton href={WAFID_EXTENSION_ZIP} className="btn-primary mt-4 w-full">
             এক্সটেনশন ডাউনলোড করুন (v{WAFID_EXT_VERSION})
           </DownloadButton>
+          {!video && <VideoThumb id={WAFID_SETUP_VIDEO} title="ভিডিও দেখে সেটআপ করুন" sub="ধাপে ধাপে দেখানো আছে — ডাউনলোড থেকে চালু করা পর্যন্ত" onPlay={() => setVideo(true)} className="mt-3" />}
           {/* First time, or update */}
           <SegmentedToggle
             variant="tabs"
