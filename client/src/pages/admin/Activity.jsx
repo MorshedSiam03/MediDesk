@@ -134,7 +134,7 @@ function Row({ a, user, onUser, onSearch }) {
   const [all, setAll] = useState(false);
   const times = a.more ? [a, ...a.more] : null;
   return (
-    <li className={`relative flex gap-3 px-4 py-3 sm:px-5 ${alert ? 'bg-red-500/[0.04]' : ''}`}>
+    <li className={`relative flex gap-3 px-4 py-3 sm:px-5 ${alert ? 'bg-red-500/4' : ''}`}>
       {alert && <span className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-red-500/70" aria-hidden />}
       <span className={`mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl ${tone}`}>
         <Icon className="size-4" />
@@ -157,9 +157,9 @@ function Row({ a, user, onUser, onSearch }) {
             </button>
           )}
         </div>
-        {a.label && <p className="mt-0.5 text-sm break-words text-base-content/80">{a.label}</p>}
+        {a.label && <p className="mt-0.5 text-sm wrap-break-word text-base-content/80">{a.label}</p>}
         {a.details && !newIp && (
-          <p className={`mt-0.5 text-xs break-words text-muted-foreground ${open ? '' : 'line-clamp-2'}`}>
+          <p className={`mt-0.5 text-xs wrap-break-word text-muted-foreground ${open ? '' : 'line-clamp-2'}`}>
             {a.details}
             {long && (
               <button type="button" onClick={() => setOpen((o) => !o)} className="ml-1 font-medium text-primary hover:underline">
@@ -366,8 +366,8 @@ export default function Activity() {
             </div>
           )}
           {/* Kind chips: one line that scrolls sideways on a phone */}
-          <div className="no-scrollbar -mx-3 flex min-w-0 gap-1.5 overflow-x-auto px-3 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 [mask-image:linear-gradient(to_right,black_85%,transparent)] sm:[mask-image:none]" role="radiogroup" aria-label="Kind">
-            {KINDS.map(([k, label, Icon]) => {
+          <div className="no-scrollbar -mx-3 flex min-w-0 gap-1.5 overflow-x-auto px-3 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 mask-[linear-gradient(to_right,black_85%,transparent)] sm:mask-none" role="radiogroup" aria-label="Kind">
+            {KINDS.map(function ([k, label, Icon]) {
               const on = kind === k;
               return (
                 <button

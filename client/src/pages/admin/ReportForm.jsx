@@ -766,7 +766,7 @@ export default function ReportForm() {
             <Link to="/reports" className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-white/85 transition-colors hover:bg-white/20">
               <FaArrowLeft className="size-3" /> All reports
             </Link>
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-200/80">Malaysia · Medical report for foreign worker</p>
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-cyan-200/80">Malaysia · Medical report for foreign worker</p>
             <h1 className="mt-1 font-display text-2xl font-bold text-balance wrap-break-word md:text-3xl">{isNew ? 'New medical report' : r.name || 'Medical report'}</h1>
             {!isNew && (
               <p className="mt-1 font-mono text-sm text-white/70">
