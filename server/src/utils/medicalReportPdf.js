@@ -5,18 +5,14 @@
 // Coordinates are PDF points on a Letter page (612 x 792), origin bottom-left.
 import fs from 'fs';
 import { fileURLToPath } from 'url';
-import { PDFDocument, StandardFonts, rgb, degrees, pushGraphicsState, popGraphicsState, setCharacterSqueeze } from 'pdf-lib';
-import fontkit from '@pdf-lib/fontkit';
+import { PDFDocument, StandardFonts, rgb, degrees } from 'pdf-lib';
 import QRCode from 'qrcode';
 
-// Same fonts as the sample (both SIL Open Font License, see assets/fonts):
-// Montserrat for labels and values, IBM Plex Sans for the title, YES/NO and dates.
+// Use the same Helvetica-style sans-serif family as the supplied report:
+// Helvetica for labels and values, Helvetica Bold for headings and emphasis.
 // Check boxes: the sample's own 16 x 16 check box pictures.
 const asset = (f) => fileURLToPath(new URL(`../assets/${f}`, import.meta.url));
 const ASSETS = {
-  montserrat: 'fonts/Montserrat-Regular.ttf',
-  plex: 'fonts/IBMPlexSans-Regular.ttf',
-  plexBold: 'fonts/IBMPlexSans-Bold.ttf',
   yesLeft: 'check/yes-left.png',
   yesRight: 'check/yes-right.png',
   yesLast: 'check/yes-last.png',
@@ -51,13 +47,13 @@ export const DISEASE_KEYS = [...DISEASES_LEFT, ...DISEASES_RIGHT].map(([k]) => k
 // Where each disease name starts on the sample [x, baseline y]
 const DISEASE_AT = {
   hivAids: [179.37, 358.81],
-  tb: [199.65, 346.81],
-  malaria: [178.5, 334.81],
-  leprosy: [178.05, 322.81],
-  chronic: [80.54, 310.81],
-  physical: [128.73, 297.31],
-  hepatitisC: [169.11, 285.31],
-  leishmaniasis: [158.05, 273.31],
+  tb: [198.65, 344.81],
+  malaria: [178.5, 332.81],
+  leprosy: [177.05, 318.81],
+  chronic: [79.54, 306.81],
+  physical: [128.73, 292.31],
+  hepatitisC: [168.11, 280.31],
+  leishmaniasis: [158.05, 268.31],
   syphilis: [400.1, 358.31],
   hepatitisB: [389.48, 345.92],
   chestXray: [259.36, 333.52],
@@ -99,8 +95,8 @@ const LABELS = [
   ['6. PASSPORT NO', 552.06],
   ['7. TYPE OF WORKER', 532.43],
   ['8. RESIDENCE IN COUNTRY OF ORIGIN', 515.69],
-  ['9. NAME OF RECRUITING AGENCY', 440.05],
-  ['10. ADDRESS OF RECRUITING AGENCY', 420.41],
+  ['9. NAME OF RECRUITING AGENCY', 437.05],
+  ['10. ADDRESS OF RECRUITING AGENCY', 417.41],
 ];
 
 // Check box rows (top of the box); right column has 7 rows
@@ -160,33 +156,23 @@ function contain(page, image, x, y, w, h) {
 export async function buildMedicalReportPdf(r, settings = {}) {
   const doc = await PDFDocument.create();
   const page = doc.addPage([612, 792]);
-  doc.registerFontkit(fontkit);
   const a = assets();
-  const reg = await doc.embedFont(a.montserrat, { subset: true });
-  const plex = await doc.embedFont(a.plex, { subset: true });
-  const plexBold = await doc.embedFont(a.plexBold, { subset: true });
-  const bold = await doc.embedFont(StandardFonts.HelveticaBold); // only for the SAMPLE marks
+  const reg = await doc.embedFont(StandardFonts.Helvetica);
+  const plex = await doc.embedFont(StandardFonts.Helvetica);
+  const plexBold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const CHECKS = Object.fromEntries(await Promise.all(['yesLeft', 'yesRight', 'yesLast', 'empty', 'emptyLast'].map(async (k) => [k, await doc.embedPng(a[k])])));
 
-  // The sample's copies of these fonts are a little narrower / wider than today's: measured on its text
-  const SQUEEZE = new Map([
-    [reg, 96.44],
-    [plex, 102.76],
-    [plexBold, 102.68],
-  ]);
   /** Text that shrinks to fit maxW (never below 4pt) */
   const text = (s, x, y, { size = L, font = reg, color = INK, maxW, align = 'left' } = {}) => {
     const t = clean(s);
     if (!t) return;
-    const sq = SQUEEZE.get(font) || 100;
-    const width = (sz) => (font.widthOfTextAtSize(t, sz) * sq) / 100;
+    const width = (sz) => font.widthOfTextAtSize(t, sz);
     let sz = size;
     if (maxW) while (sz > 4 && width(sz) > maxW) sz -= 0.1;
     const w = width(sz);
     const dx = align === 'right' ? -w : align === 'center' ? -w / 2 : 0;
-    page.pushOperators(pushGraphicsState(), setCharacterSqueeze(sq));
     page.drawText(t, { x: x + dx, y, size: sz, font, color });
-    page.pushOperators(popGraphicsState());
   };
   const box = (x, y, w, h, lw = 0.55) => page.drawRectangle({ x, y, width: w, height: h, borderColor: LINE, borderWidth: lw });
   const valueBox = (x, base, w) => box(x, base - 5.4, w, 14.5);
@@ -214,8 +200,8 @@ export async function buildMedicalReportPdf(r, settings = {}) {
     page.drawRectangle({ x: 66.2, y: 684.5, width: 5.6, height: 23, color: rgb(1, 1, 1) });
     page.drawRectangle({ x: 57.5, y: 693.2, width: 23, height: 5.6, color: rgb(1, 1, 1) });
   }
-  text('MALAYSIA', 241.39, 700.17, { size: 19.98, font: plex, color: BLUE });
-  text('Medical Report For Foreign Worker', 182.19, 683.72, { size: 13.31, font: plex });
+  text('MALAYSIA', 241.39, 700.17, { size: 19.46, font: plexBold, color: BLUE });
+  text('Medical Report For Foreign Worker', 182.19, 683.72, { size: 12.97, font: plexBold });
 
   // Top right: the second logo (clinic / partner) if there is one, otherwise the SAMPLE stamp.
   // With a logo there, a SAMPLE line goes above the title instead, so it is always on the page.
@@ -231,7 +217,7 @@ export async function buildMedicalReportPdf(r, settings = {}) {
 
   // MC Ref. No / approval date / valid until
   text('MC Ref. No :', 42.59, 658.59);
-  text(r.mcRefNo, 84.25, 658.59, { font: plex, maxW: 210 });
+  text(r.mcRefNo, 84.25, 658.59, { font: plexBold, maxW: 210 });
   text('MEDICAL APPROVAL DATE :', 305.29, 658.59);
   text(r.approvalDate, 404.34, 658.66, { size: 6.47, font: plexBold });
   text(', VALID UNTIL :', 445.36, 658.59);
@@ -264,11 +250,11 @@ export async function buildMedicalReportPdf(r, settings = {}) {
   text('YEARS', 353.44, ageBase);
 
   // Photo
-  text('PHOTO', 466.42, 633.48, { font: plex });
+  text('PHOTO', 466.42, 633.48, { font: plexBold });
   const photo = await embed(doc, r.photo);
   if (photo) contain(page, photo, 440.6, 512.9, 80.9, 115.6);
   box(440.6, 512.9, 80.9, 115.6);
-  text(r.passportNumber, 481, 502.4, { size: 9.23, font: plex, align: 'center', maxW: 90 });
+  text(r.passportNumber, 481, 502.4, { size: 9.23, font: plexBold, align: 'center', maxW: 90 });
 
   // QR code under the photo (same place and size as on the sample), holding the worker's details
   const qrText = qrData(r);
@@ -299,10 +285,12 @@ export async function buildMedicalReportPdf(r, settings = {}) {
   const male = r.gender !== 'FEMALE';
   const he = male ? 'HE' : 'SHE';
   const his = male ? 'HIS' : 'HER';
-  text('I HAVE EXAMINED THE FOLLOWING DETAILS AND FOUND THAT :', 42.02, 393.28, { font: plex });
+  text('I HAVE EXAMINED THE FOLLOWING DETAILS AND FOUND THAT :', 42.02, 393.28, { font: plexBold });
   text(`1. ${he} IS FREE FROM THE FOLLOWING DISEASES/CONDITIONS :`, 42.02, 380.29);
-  for (const x of [211.91, 432.04]) text('YES', x, 369.1, { font: plex });
-  for (const x of [235.63, 455.76]) text('NO', x, 369.1, { font: plex });
+  text('YES', 211.91, 369.1, { font: plexBold });
+  text('NO', 235.63, 369.1, { font: plexBold });
+  text('YES', 432.04, 369.1, { font: plexBold });
+  text('NO', 455.76, 369.1, { font: plexBold });
 
   const results = r.results || {};
   // The sample's pictures: ticked / empty (the last left row has its own, a little shorter)
