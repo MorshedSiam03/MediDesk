@@ -46,9 +46,9 @@ export const DISEASE_KEYS = [...DISEASES_LEFT, ...DISEASES_RIGHT].map(([k]) => k
 
 // Where each disease name starts on the sample [x, baseline y]
 const DISEASE_AT = {
-  hivAids: [179.37, 358.81],
-  tb: [198.65, 344.81],
-  malaria: [178.5, 332.81],
+  hivAids: [179.37, 356.81],
+  tb: [198.65, 343.81],
+  malaria: [178.5, 331.81],
   leprosy: [177.05, 318.81],
   chronic: [79.54, 306.81],
   physical: [128.73, 292.31],
